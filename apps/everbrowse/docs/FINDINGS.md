@@ -41,3 +41,8 @@
 ## 2026-12-26 round 2 start
 - Access works: git over HTTPS with a credential helper (token never in URL or repo).
 - DECISION: G14 (icon, added by Victor) done first: self-contained. Released with G13.
+
+## 2026-12-26 round 2 findings
+- G2 root cause: BrowserTab.goBack() loaded Home whenever canGoBack() was false, so link-opened tabs never returned to their opener; redirect hops were never skipped.
+- G5 root cause: updateThemeMode() was never called and algorithmic darkening was never allowed; the activity theme was fixed Light, so sites always saw prefers-color-scheme: light.
+- Added by Victor: G15 (.bin names) and G16 (force-dark toggle). Intent: implement with G1/G2/G5, verify on wip-everbrowse.

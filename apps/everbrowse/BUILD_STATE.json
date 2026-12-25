@@ -959,7 +959,7 @@
   },
   "round_2": {
     "status": "in_progress",
-    "current_phase": "G14",
+    "current_phase": "G1, G2, G5, G15, G16",
     "queue": [
       {
         "id": "G1",
@@ -1044,15 +1044,29 @@
         "title": "New app icon (normal + themed)",
         "status": "todo",
         "notes": ""
+      },
+      {
+        "id": "G15",
+        "title": "Downloads saved as .bin with a random long name (e.g. images)",
+        "status": "in_progress",
+        "notes": "Reported by Victor 2026-12-26. Fix root cause, add regression test."
+      },
+      {
+        "id": "G16",
+        "title": "Settings toggle: force dark theme on websites that have none",
+        "status": "in_progress",
+        "notes": "Requested by Victor 2026-12-26. Global switch; per-site opt-out stays."
       }
     ],
     "completed": [],
     "next_steps": [
-      "G14 icon (small, independent), then G1..G13 in order"
+      "Verify G1/G2/G5/G15/G16 on wip-everbrowse CI",
+      "Then G3, G4, G6-G12, G13 release"
     ],
     "decisions": [
       "G14 is done first because it is self-contained; it ships with the G13 release",
-      "Token redacted from the saved prompt because the repo is public"
+      "Token redacted from the saved prompt because the repo is public",
+      "G15/G16 (Victor's live complaints) are done alongside G1/G2/G5, before G3"
     ],
     "known_issues": [],
     "release_tag": null,
