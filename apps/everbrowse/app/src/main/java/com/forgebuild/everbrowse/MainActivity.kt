@@ -489,7 +489,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun wireTab(tab: BrowserTab) {
-        tab.webView.webViewClient = object : tab.TrackingClient() {
+        tab.webView.webViewClient = object : TrackingClient(tab) {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase() ?: ""

@@ -5,7 +5,7 @@ import java.net.URLDecoder
 
 /**
  * Gives downloads a real extension. Android's guesser turns unknown or wildcard types
- * ("image/*", octet-stream) into ".bin" and keeps opaque CDN ids as names.
+ * (image wildcards, octet-stream) into ".bin" and keeps opaque CDN ids as names.
  */
 object FileTypes {
     private val byMime = mapOf(

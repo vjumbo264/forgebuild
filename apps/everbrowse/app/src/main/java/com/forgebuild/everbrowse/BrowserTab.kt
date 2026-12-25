@@ -148,22 +148,6 @@ class BrowserTab(
         addJavascriptInterface(bridge, "EverBrowseBlobBridge")
     }
 
-    /** Every tab's client extends this, so redirects are always noticed. */
-    open inner class TrackingClient : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (request.isForMainFrame) {
-                redirects.navigating(
-                    view.url, request.url.toString(), request.hasGesture(),
-                    Build.VERSION.SDK_INT >= 24 && request.isRedirect, SystemClock.elapsedRealtime())
-            }
-            return false
-        }
-
-        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = redirects.started()
-
-        override fun onPageFinished(view: WebView, url: String) = redirects.finished(SystemClock.elapsedRealtime())
-    }
-
     var restoredFromState = false
         private set
 
@@ -415,4 +399,20 @@ class BrowserTab(
             currentUrl.isNotBlank() -> currentUrl
             else -> ""
         }
+}
+
+/** Every tab's client extends this, so redirects are always noticed. */
+open class TrackingClient(private val owner: BrowserTab) : WebViewClient() {
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        if (request.isForMainFrame) {
+            owner.redirects.navigating(
+                view.url, request.url.toString(), request.hasGesture(),
+                Build.VERSION.SDK_INT >= 24 && request.isRedirect, SystemClock.elapsedRealtime())
+        }
+        return false
+    }
+
+    override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = owner.redirects.started()
+
+    override fun onPageFinished(view: WebView, url: String) = owner.redirects.finished(SystemClock.elapsedRealtime())
 }

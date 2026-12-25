@@ -56,7 +56,7 @@ class BackTest {
         for (kind in listOf("/302", "/meta", "/js")) {
             val tab = onMain {
                 BrowserTab(1, instrumentation.targetContext).also { t ->
-                    t.webView.webViewClient = t.TrackingClient()
+                    t.webView.webViewClient = TrackingClient(t)
                     t.load("$base/start")
                 }
             }
