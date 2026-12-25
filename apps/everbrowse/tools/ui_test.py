@@ -147,7 +147,7 @@ adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 page("file.html", '<input type="file" style="font-size:40px">')
 view("file.html")
-tap("Choose File")
+tap("Choose File: No file chosen")
 time.sleep(3)
 focus = adb("shell", "dumpsys", "activity", "activities")
 if not re.search(r"ResumedActivity.*(documentsui|photopicker|providers\.media|intentresolver)", focus):
