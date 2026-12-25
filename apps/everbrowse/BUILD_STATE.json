@@ -884,65 +884,78 @@
   "target_release": "everbrowse-v16",
   "profiles_downloads_backup": {
     "status": "in_progress",
-    "current_phase": "Android integration",
+    "current_phase": "F6",
     "queue": [
       {
         "id": "F0",
         "title": "WebView multi-profile proof",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Emulator: separate cookies survive restart; Google sign-in page loads in a non-default profile. Real login unverified."
       },
       {
         "id": "F1",
         "title": "Download engine rebuild",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Unit tests plus emulator download. See reports/download_faults.md."
       },
       {
         "id": "F2",
         "title": "Persistent tabs, bookmarks, history",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "See reports/feature_checks.md."
       },
       {
         "id": "F3",
         "title": "Profiles and guest mode",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Isolation, persistence, deletion, duplicate rejection tested. Real accounts: reports/phone_checklist.md."
       },
       {
         "id": "F4",
         "title": "Encrypted backup and restore",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Round trip, wrong password, tamper, interrupted write, fresh-install restore tested. SAF folder picking not automated."
       },
       {
         "id": "F5",
         "title": "Security check",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "reports/security_check.md"
       },
       {
         "id": "F6",
         "title": "Release",
-        "status": "todo",
-        "notes": ""
+        "status": "in_progress",
+        "notes": "Release and upgrade check in progress"
       }
     ],
-    "completed": [],
+    "completed": [
+      "F0",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5"
+    ],
     "next_steps": [
-      "Wire engine, profiles, tabs, backup into the app",
-      "everbrowse-tests.yml",
-      "release"
+      "merge to main",
+      "release",
+      "upgrade check"
     ],
     "decisions": [
       "Operator override: never stop to wait for Victor; record unverified items.",
       "No separate F0 proof release; emulator instrumented test is the proof.",
       "Profile label = Google account name + Gmail address everywhere (Victor, 2026-12-25)."
     ],
-    "known_issues": [],
+    "known_issues": [
+      "Real Google sign-in and session checks unverified",
+      "Site permissions auto-granted (v16 behaviour)",
+      "Plain http blocked in release builds (v16 behaviour)",
+      "Multipart/script POST downloads not covered",
+      "See reports/feature_checks.md for unchecked features"
+    ],
     "release_tag": null,
-    "last_updated": "2026-12-25",
-    "last_session_note": "Repo inspected; work starts on branch wip-everbrowse."
+    "last_updated": "2026-12-26",
+    "last_session_note": "All CI checks pass on b00f6c2; releasing."
   }
 }

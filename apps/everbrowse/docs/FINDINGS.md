@@ -31,3 +31,7 @@
 - Found by reading applyAccounts: signing in again to an expired profile saved the sign-in tab over the profile's tabs. Fixed (reopen saved tabs). Needs a real Google account to exercise, so no automated test.
 - A sign-in check could be skipped while another was running; now queued. Results for closed tabs are ignored.
 - A backup that fails because data kept changing is now retried after 60 s.
+
+## 2026-12-26
+- Run 51859876720 passed all unit and emulator checks. UI test failures before it were test faults (repeating alert, file input label).
+- Releasing from main; upgrade from v16 is checked afterwards by everbrowse-upgrade.yml.
