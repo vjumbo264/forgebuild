@@ -104,3 +104,81 @@ else:
     sys.exit("Error: blob download did not complete: " + adb("shell", "ls", "-la", "/sdcard/Download"))
 if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
     sys.exit("Error: app crashed")
+
+# Existing features, one by one (debug build, local pages).
+def page(name, body):
+    open("/tmp/site/" + name, "w").write('<meta name="viewport" content="width=device-width">' + body)
+def view(name):
+    restart()
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "http://10.0.2.2:8000/" + name, "-n", PKG + "/.MainActivity")
+    time.sleep(6)
+def passed(what):
+    print("NOTE verified:", what)
+
+page("tab.html", "<title>evtab</title><h1>PERSISTED-PAGE</h1>")
+view("tab.html")
+wait("PERSISTED-PAGE")
+adb("shell", "input", "keyevent", "KEYCODE_HOME")
+time.sleep(3)
+restart()
+wait("PERSISTED-PAGE")
+passed("tab shown again after force stop")
+
+page("alert.html", "<script>setTimeout(function(){alert('EV-ALERT')},1500)</script>alert page")
+view("alert.html")
+wait("EV-ALERT")
+passed("JavaScript dialog")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+page("target.html", "<h1>POPUP-TARGET</h1>")
+page("popup.html", '<a style="display:block;font-size:40px;padding:60px 0" target="_blank" href="target.html">OPEN-POPUP</a>')
+view("popup.html")
+tap("OPEN-POPUP")
+wait("POPUP-TARGET")
+passed("popup window")
+
+page("menu.html", '<a style="display:block;font-size:40px;padding:60px 0" href="target.html">HOLD-LINK</a>')
+view("menu.html")
+x, y = wait("HOLD-LINK")
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
+wait("Open in New Tab")
+passed("long-press menu")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+page("file.html", '<input type="file" style="font-size:40px">')
+view("file.html")
+tap("Choose File")
+time.sleep(3)
+focus = adb("shell", "dumpsys", "activity", "activities")
+if not re.search(r"ResumedActivity.*(documentsui|photopicker|providers\.media|intentresolver)", focus):
+    sys.exit("Error: file chooser did not open: " + " ".join(re.findall(r"ResumedActivity.*", focus))[:400])
+passed("file upload chooser")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+page("data.html", """<script>setTimeout(function(){var a=document.createElement('a');a.href='data:text/plain,evdata';a.download='evdata.txt';document.documentElement.appendChild(a);a.click()},1500)</script>data""")
+view("data.html")
+for _ in range(20):
+    if "evdata" in adb("shell", "cat /sdcard/Download/* 2>/dev/null | grep -a -o evdata | head -1"):
+        break
+    time.sleep(2)
+else:
+    sys.exit("Error: data download missing: " + adb("shell", "ls", "-la", "/sdcard/Download") + screen()[:1000])
+passed("data: download")
+
+view("tab.html")
+tap("Menu and tabs")
+tap("Bookmarks")
+tap("Bookmark this page")
+wait("Remove bookmark")
+tap("History")
+wait("evtab")
+passed("bookmarks and history")
+
+view("tab.html")
+tap("Menu and tabs")
+wait("Close tabs drawer")
+tap("New Tab")
+passed("tab drawer and new tab")
+
+if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
+    sys.exit("Error: app crashed")

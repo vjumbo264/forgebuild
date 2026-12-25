@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [wip-everbrowse]
-    paths: ["apps/everbrowse/app/**", ".github/workflows/everbrowse-tests.yml"]
+    paths: ["apps/everbrowse/app/**", "apps/everbrowse/tools/**_test.*", ".github/workflows/everbrowse-tests.yml"]
 permissions:
   contents: read
 concurrency:
