@@ -3,7 +3,7 @@
   "app_name": "EverBrowse",
   "package": "com.forgebuild.everbrowse",
   "build_complete": true,
-  "current_release": "everbrowse-v16",
+  "current_release": "everbrowse-v17",
   "updated_by": "operator prompt #19 — Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
   "notes": "Operator instruction #8 received: Replace app icon with modern high-quality icon, and fix keyboard cursor visibility in dark mode and light mode. Seeding tasks t33-t37.",
   "tasks": [
@@ -881,10 +881,10 @@
       "used": "MediaStore.Downloads (Android 10+) and Environment.DIRECTORY_DOWNLOADS (Android <= 28) with WRITE_EXTERNAL_STORAGE permission flow"
     }
   ],
-  "target_release": "everbrowse-v16",
+  "target_release": "everbrowse-v17",
   "profiles_downloads_backup": {
-    "status": "in_progress",
-    "current_phase": "F6",
+    "status": "complete",
+    "current_phase": "done",
     "queue": [
       {
         "id": "F0",
@@ -925,8 +925,8 @@
       {
         "id": "F6",
         "title": "Release",
-        "status": "in_progress",
-        "notes": "Release and upgrade check in progress"
+        "status": "done",
+        "notes": "everbrowse-v17, 2938814 bytes, same certificate as v16; upgrade run 51862233155 kept cookies."
       }
     ],
     "completed": [
@@ -935,12 +935,11 @@
       "F2",
       "F3",
       "F4",
-      "F5"
+      "F5",
+      "F6"
     ],
     "next_steps": [
-      "merge to main",
-      "release",
-      "upgrade check"
+      "Victor: reports/phone_checklist.md"
     ],
     "decisions": [
       "Operator override: never stop to wait for Victor; record unverified items.",
@@ -954,8 +953,8 @@
       "Multipart/script POST downloads not covered",
       "See reports/feature_checks.md for unchecked features"
     ],
-    "release_tag": null,
+    "release_tag": "everbrowse-v17",
     "last_updated": "2026-12-26",
-    "last_session_note": "All CI checks pass on b00f6c2; releasing."
+    "last_session_note": "Released and upgrade-verified."
   }
 }

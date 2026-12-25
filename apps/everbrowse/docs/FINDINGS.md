@@ -35,3 +35,5 @@
 ## 2026-12-26
 - Run 51859876720 passed all unit and emulator checks. UI test failures before it were test faults (repeating alert, file input label).
 - Releasing from main; upgrade from v16 is checked afterwards by everbrowse-upgrade.yml.
+
+- Released everbrowse-v17 (2938814 bytes). Upgrade run 51862233155: certificate equals v16, default-profile cookies survived.
