@@ -10,7 +10,10 @@ import com.forgebuild.everbrowse.core.backup.BackupKey
 import com.forgebuild.everbrowse.core.backup.KdfParams
 import com.forgebuild.everbrowse.core.backup.RestoreSwap
 import com.forgebuild.everbrowse.core.backup.Snapshot
+import com.forgebuild.everbrowse.core.data.GoogleAccount
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,5 +73,25 @@ class DeviceTest {
         BackupArchive.extract(backupFile.inputStream(), "correct horse".toCharArray(), staging)
         RestoreSwap.markReady(staging)
         // The app's Application class applies it when the next process starts.
+    }
+
+    /** Separate process: a profile can only be deleted before it is loaded. */
+    @Test fun delete() {
+        onMain { assertTrue(WebProfiles.delete("p_one")) }
+        assertEquals(null, onMain { WebProfiles.cookies("p_one") })
+        open("p_two")
+        assertEquals("who=two", cookie("p_two"))
+    }
+
+    /** The live reply for an empty cookie jar must still be understood by the parser. */
+    @Test fun listAccountsShape() {
+        val c = URL("https://accounts.google.com/ListAccounts?gpsia=1&source=ChromiumBrowser&json=standard")
+            .openConnection() as HttpURLConnection
+        c.requestMethod = "POST"
+        c.doOutput = true
+        c.setRequestProperty("Origin", "https://www.google.com")
+        c.outputStream.use { it.write(' '.code) }
+        assertEquals(200, c.responseCode)
+        assertEquals(emptyList<GoogleAccount>(), GoogleAccount.parseListAccounts(c.inputStream.bufferedReader().readText()))
     }
 }

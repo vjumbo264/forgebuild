@@ -134,6 +134,7 @@ object DownloadCoordinator {
         }
         engine = e
         e.all().forEach { apply(it) }
+        loadExtra()
         e.start()
     }
 
@@ -306,8 +307,54 @@ object DownloadCoordinator {
         record.downloadedBytes = file.length()
         record.status = DownloadStatus.COMPLETED
         downloads.add(0, record)
+        saveExtra()
         finished(record)
         notify(record)
+    }
+
+    // Files written outside the engine (data:, blob:, and the previous version's list).
+    private fun extraFile() = File(app.filesDir, "download-extra.json")
+
+    private fun saveExtra() {
+        val array = org.json.JSONArray()
+        downloads.filter { it.url.isEmpty() }.take(50).forEach {
+            array.put(org.json.JSONObject().put("id", it.id).put("name", it.fileName).put("mime", it.mimeType)
+                .put("path", it.localPath).put("time", it.timestamp))
+        }
+        extraFile().writeText(array.toString())
+    }
+
+    private fun restoreExtra(id: String, name: String, mime: String, path: String, time: Long) {
+        val file = File(path)
+        if (!file.isFile || downloads.any { it.id == id }) return
+        val r = DownloadRecord(id, "", name, mime, time)
+        r.localPath = path
+        r.totalBytes = file.length()
+        r.downloadedBytes = file.length()
+        r.status = DownloadStatus.COMPLETED
+        downloads.add(r)
+    }
+
+    private fun loadExtra() {
+        runCatching {
+            val array = org.json.JSONArray(extraFile().readText())
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                restoreExtra(o.getString("id"), o.getString("name"), o.getString("mime"), o.getString("path"), o.getLong("time"))
+            }
+        }
+        // Finished files listed by everbrowse-v16 and earlier.
+        val old = app.getSharedPreferences("everbrowse_downloads_prefs", Context.MODE_PRIVATE)
+        runCatching {
+            val array = org.json.JSONArray(old.getString("download_history", null) ?: return)
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                if (o.optString("status") == "COMPLETED") restoreExtra(
+                    o.getString("id"), o.getString("fileName"), o.optString("mimeType"), o.optString("localPath"), o.optLong("timestamp"))
+            }
+            saveExtra()
+            old.edit().clear().apply()
+        }
     }
 
     fun pauseDownload(context: Context, id: String) { init(context); engine?.pause(id) }
@@ -327,6 +374,7 @@ object DownloadCoordinator {
 
     private fun drop(id: String, deleteFile: Boolean) {
         downloads.removeAll { it.id == id }
+        saveExtra()
         callbacks.remove(id)
         app.getSystemService(NotificationManager::class.java).cancel(id.hashCode())
         val e = engine ?: return

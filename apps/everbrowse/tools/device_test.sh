@@ -22,6 +22,8 @@ adb shell run-as $PKG mkdir -p files
 adb shell run-as $PKG cp /data/local/tmp/test.evbk files/test.evbk
 run restore
 run verify
+run delete
+run listAccountsShape
 # Smoke test: the app starts, opens a link, survives a force stop and starts again.
 for i in 1 2; do
   adb shell am force-stop $PKG
@@ -33,5 +35,6 @@ for i in 1 2; do
   sleep 3
 done
 adb shell run-as $PKG cat files/browser/tabs/guest.json | grep -q example.com
+python3 tools/ui_test.py
 if adb logcat -d | grep -A5 "FATAL EXCEPTION" | grep -q $PKG; then adb logcat -d | grep -A30 "FATAL EXCEPTION"; exit 1; fi
 echo "device tests passed"
