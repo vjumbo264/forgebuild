@@ -24,6 +24,9 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
 
     <application
+        android:name=".EverBrowseApp"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:hardwareAccelerated="true"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -61,6 +64,15 @@
                 android:value="keeps the browser process resident so open pages and tabs are not killed or refreshed in the background" />
         </service>
 
+        <service
+            android:name=".DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="runs the user's file downloads until they finish" />
+        </service>
+
         <receiver
             android:name=".AdminReceiver"
             android:exported="true"
@@ -76,7 +88,7 @@
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
@@ -90,6 +102,7 @@
                 <action android:name="com.forgebuild.everbrowse.ACTION_PAUSE_DOWNLOAD" />
                 <action android:name="com.forgebuild.everbrowse.ACTION_RESUME_DOWNLOAD" />
                 <action android:name="com.forgebuild.everbrowse.ACTION_CANCEL_DOWNLOAD" />
+                <action android:name="com.forgebuild.everbrowse.ACTION_PAUSE_ALL" />
             </intent-filter>
         </receiver>
 

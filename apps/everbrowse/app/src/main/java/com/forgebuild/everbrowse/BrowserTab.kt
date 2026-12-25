@@ -1,5 +1,13 @@
 package com.forgebuild.everbrowse
 
+import android.os.Parcel
+import android.util.Base64
+import com.forgebuild.everbrowse.app.WebProfiles
+import com.forgebuild.everbrowse.core.data.SavedTab
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
@@ -29,6 +37,8 @@ class BrowserTab(
     context: Context,
     initialUrl: String = AddressResolver.HOME_URL,
     val isNewWindow: Boolean = false,
+    /** WebView profile this tab lives in; null = guest (default profile). */
+    val profileId: String? = null,
 ) {
     companion object {
         const val DESKTOP_USER_AGENT =
@@ -44,22 +54,39 @@ class BrowserTab(
     var isLoading by mutableStateOf(isNewWindow)
     var progress by mutableIntStateOf(if (isNewWindow) 10 else 100)
     var isDesktopMode by mutableStateOf(false)
-    class BlobDownloadBridge(
-        private val onBlobReady: (dataUrl: String, name: String, mime: String) -> Unit,
-        private val onError: (message: String) -> Unit
-    ) {
+    /**
+     * Receives blob: files in chunks. Pages can see this object, so only a token issued by
+     * [downloadBlob] is accepted.
+     */
+    inner class PageBridge {
+        private val open = HashMap<String, Pair<File, FileOutputStream>>()
+
+        fun expect(token: String, file: File) = synchronized(open) { open[token] = file to FileOutputStream(file) }
+
         @JavascriptInterface
-        fun onBlobConverted(name: String, mime: String, dataUrl: String) {
-            onBlobReady(dataUrl, name, mime)
+        fun chunk(token: String, base64: String) = synchronized(open) {
+            open[token]?.second?.write(Base64.decode(base64, Base64.DEFAULT)); Unit
         }
 
         @JavascriptInterface
-        fun onBlobFailed(error: String) {
-            onError(error)
+        fun done(token: String, ok: Boolean) {
+            val (file, out) = synchronized(open) { open.remove(token) } ?: return
+            out.close()
+            webView.post { onBlobFile?.invoke(token, if (ok) file else null); if (!ok) file.delete() }
+        }
+
+        /** A urlencoded form about to be POSTed, kept in case it turns into a download. */
+        @JavascriptInterface
+        fun form(action: String, body: String) {
+            if (body.length <= 100_000) lastPost = action to body
         }
     }
 
-    var onBlobDownloadListener: ((dataUrl: String, name: String, mime: String) -> Unit)? = null
+    @Volatile var lastPost: Pair<String, String>? = null
+    var onBlobFile: ((token: String, file: File?) -> Unit)? = null
+    private val blobNames = HashMap<String, Pair<String, String>>()
+    fun blobInfo(token: String) = blobNames.remove(token)
+    private val bridge = PageBridge()
     var previousWebUrlBeforeHome: String? = null
 
 
@@ -67,6 +94,8 @@ class BrowserTab(
 
     @SuppressLint("SetJavaScriptEnabled")
     val webView: WebView = WebView(context).apply {
+        // Must come first: a WebView cannot change profile once it has been used.
+        WebProfiles.attach(this, profileId)
         // Solid opaque background: DO NOT set Color.TRANSPARENT as it breaks hardware-accelerated
         // Canvas/WebGL/Monaco editor rendering on Android.
         setBackgroundColor(Color.WHITE)
@@ -100,19 +129,11 @@ class BrowserTab(
 
         // Enable third-party and cross-origin cookies so web apps, auth dialogs,
         // and embedded frames work smoothly
-        val cookieManager = CookieManager.getInstance()
+        val cookieManager = WebProfiles.cookies(profileId) ?: CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(this, true)
 
-        addJavascriptInterface(
-            BlobDownloadBridge(
-                onBlobReady = { dataUrl, name, mime ->
-                    onBlobDownloadListener?.invoke(dataUrl, name, mime)
-                },
-                onError = { /* ignored */ }
-            ),
-            "EverBrowseBlobBridge"
-        )
+        addJavascriptInterface(bridge, "EverBrowseBlobBridge")
     }
 
     var restoredFromState = false
@@ -145,44 +166,87 @@ class BrowserTab(
     }
 
     fun downloadBlob(blobUrl: String, suggestedName: String? = null, mimeType: String? = null) {
-        val cleanName = (suggestedName ?: "download").filter { it.isLetterOrDigit() || it in "._- " }
-        val cleanMime = (mimeType ?: "application/octet-stream").filter { it.isLetterOrDigit() || it in "/.-" }
+        val token = UUID.randomUUID().toString()
+        blobNames[token] = (suggestedName ?: "download") to (mimeType ?: "application/octet-stream")
+        bridge.expect(token, File(webView.context.cacheDir, "blob-$token"))
         val js = """
-            (function() {
+            (async function() {
+                var t = ${JSONObject.quote(token)};
                 try {
-                    var xhr = new XMLHttpRequest();
-                    xhr.open('GET', '$blobUrl', true);
-                    xhr.responseType = 'blob';
-                    xhr.onload = function() {
-                        if (this.status === 200 || this.status === 0) {
-                            var reader = new FileReader();
-                            reader.readAsDataURL(this.response);
-                            reader.onloadend = function() {
-                                if (window.EverBrowseBlobBridge) {
-                                    window.EverBrowseBlobBridge.onBlobConverted('$cleanName', '$cleanMime', reader.result);
-                                }
-                            };
-                        } else {
-                            if (window.EverBrowseBlobBridge) {
-                                window.EverBrowseBlobBridge.onBlobFailed('HTTP ' + this.status);
-                            }
-                        }
-                    };
-                    xhr.onerror = function() {
-                        if (window.EverBrowseBlobBridge) {
-                            window.EverBrowseBlobBridge.onBlobFailed('Network error reading blob');
-                        }
-                    };
-                    xhr.send();
-                } catch(e) {
-                    if (window.EverBrowseBlobBridge) {
-                        window.EverBrowseBlobBridge.onBlobFailed(e.toString());
+                    var blob = await (await fetch(${JSONObject.quote(blobUrl)})).blob();
+                    for (var at = 0; at < blob.size; at += 524288) {
+                        var data = await new Promise(function(ok, no) {
+                            var r = new FileReader();
+                            r.onload = function() { ok(r.result.substring(r.result.indexOf(',') + 1)); };
+                            r.onerror = no;
+                            r.readAsDataURL(blob.slice(at, at + 524288));
+                        });
+                        window.EverBrowseBlobBridge.chunk(t, data);
                     }
+                    window.EverBrowseBlobBridge.done(t, true);
+                } catch (e) {
+                    window.EverBrowseBlobBridge.done(t, false);
                 }
             })();
         """.trimIndent()
         webView.evaluateJavascript(js, null)
     }
+
+    /** Notes urlencoded form posts so a POST-generated download can be repeated by the engine. */
+    fun watchForms() {
+        webView.evaluateJavascript("""
+            (function() {
+                if (window.__everbrowseForms) return;
+                window.__everbrowseForms = true;
+                document.addEventListener('submit', function(e) {
+                    var f = e.target;
+                    if ((f.method || '').toLowerCase() !== 'post' || f.enctype === 'multipart/form-data') return;
+                    var data = new FormData(f);
+                    if (e.submitter && e.submitter.name) data.append(e.submitter.name, e.submitter.value);
+                    window.EverBrowseBlobBridge.form(f.action, new URLSearchParams(data).toString());
+                }, true);
+            })();
+        """.trimIndent(), null)
+    }
+
+    /** Back/forward history as text for the tab store. */
+    fun packState(): String? {
+        if (isHomePage) return null
+        val bundle = Bundle()
+        webView.saveState(bundle) ?: return null
+        val parcel = Parcel.obtain()
+        return try {
+            parcel.writeBundle(bundle)
+            Base64.encodeToString(parcel.marshall(), Base64.NO_WRAP).takeIf { it.length < 400_000 }
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    fun restore(saved: SavedTab) {
+        if (saved.desktop) setDesktopMode(true, reloadNow = false)
+        isHomePage = saved.home
+        currentUrl = if (saved.home) AddressResolver.HOME_URL else saved.url
+        title = saved.title
+        if (saved.home) return
+        val restored = saved.state?.let { text ->
+            runCatching {
+                val bytes = Base64.decode(text, Base64.NO_WRAP)
+                val parcel = Parcel.obtain()
+                try {
+                    parcel.unmarshall(bytes, 0, bytes.size)
+                    parcel.setDataPosition(0)
+                    val bundle = parcel.readBundle(javaClass.classLoader)!!
+                    webView.restoreState(bundle) != null
+                } finally {
+                    parcel.recycle()
+                }
+            }.getOrDefault(false)
+        } ?: false
+        if (!restored) webView.loadUrl(saved.url)
+    }
+
+    fun snapshot() = SavedTab(currentUrl, title, isDesktopMode, isHomePage, packState())
 
     fun setDesktopMode(enabled: Boolean, reloadNow: Boolean = true) {
         if (isDesktopMode != enabled) {
@@ -312,31 +376,6 @@ class BrowserTab(
             load(AddressResolver.HOME_URL)
             return true
         }
-    }
-
-    fun save(out: Bundle) {
-        out.putBoolean("isHomePage", isHomePage)
-        out.putString("currentUrl", currentUrl)
-        out.putString("title", title)
-        out.putBoolean("isDesktopMode", isDesktopMode)
-        if (!isHomePage) {
-            webView.saveState(out)
-        }
-    }
-
-    fun restore(state: Bundle): Boolean {
-        isHomePage = state.getBoolean("isHomePage", false)
-        currentUrl = state.getString("currentUrl", AddressResolver.HOME_URL) ?: AddressResolver.HOME_URL
-        title = state.getString("title", if (isHomePage) "Home" else "") ?: ""
-        val savedDesktop = state.getBoolean("isDesktopMode", false)
-        if (savedDesktop) {
-            setDesktopMode(true, reloadNow = false)
-        }
-        if (!isHomePage) {
-            restoredFromState = webView.restoreState(state) != null
-            return restoredFromState
-        }
-        return true
     }
 
     val displayTitle: String
