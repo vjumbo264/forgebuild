@@ -13,6 +13,8 @@ run() {
 }
 run write
 run verify
+echo "EVTEST files mentioning p_two: $(adb shell run-as $PKG grep -rl p_two . | tr '\n' ' ')"
+for f in $(adb shell run-as $PKG grep -rl p_two shared_prefs); do echo "EVTEST $f: $(adb shell run-as $PKG cat $f | tr '\n' ' ')"; done
 run backup
 adb exec-out run-as $PKG cat files/test.evbk > /tmp/test.evbk
 adb shell pm clear $PKG
