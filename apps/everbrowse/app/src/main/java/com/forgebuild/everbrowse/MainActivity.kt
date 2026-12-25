@@ -42,6 +42,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.Toast
+import android.app.UiModeManager
+import android.content.res.Configuration
+import com.forgebuild.everbrowse.core.ThemeChoice
+import com.forgebuild.everbrowse.core.nav.Back
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -130,6 +134,8 @@ class MainActivity : ComponentActivity() {
     private var resumeCounter by mutableIntStateOf(0)
     private var showDownloadsSheet by mutableStateOf(false)
     private var panel by mutableStateOf<Panel?>(null)
+    private var showSettings by mutableStateOf(false)
+    private var themeChoice by mutableStateOf(ThemeChoice.SYSTEM)
 
     // ---- profiles ----
     private val data by lazy { (application as EverBrowseApp).data }
@@ -190,6 +196,45 @@ class MainActivity : ComponentActivity() {
         filePathCallback = null
     }
 
+    /** Sets the app's night mode, which WebView reports to sites as prefers-color-scheme. */
+    private fun applyTheme(choice: ThemeChoice) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            getSystemService(UiModeManager::class.java).setApplicationNightMode(
+                when (choice) {
+                    ThemeChoice.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+                    ThemeChoice.LIGHT -> UiModeManager.MODE_NIGHT_NO
+                    ThemeChoice.DARK -> UiModeManager.MODE_NIGHT_YES
+                })
+        } else if (nightFor(this) != choice) {
+            recreate()
+        }
+    }
+
+    /** The choice this context was built with (Android 11 and older). */
+    private fun nightFor(context: Context) = appliedTheme
+
+    private var appliedTheme = ThemeChoice.SYSTEM
+
+    override fun attachBaseContext(base: Context) {
+        var context = base
+        if (Build.VERSION.SDK_INT < 31) {
+            appliedTheme = com.forgebuild.everbrowse.core.Settings(java.io.File(base.filesDir, "browser/settings.json")).theme
+            if (appliedTheme != ThemeChoice.SYSTEM) {
+                val config = Configuration(base.resources.configuration)
+                val night = if (appliedTheme == ThemeChoice.DARK) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+                context = base.createConfigurationContext(config)
+            }
+        }
+        super.attachBaseContext(context)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        // uiMode is handled here (no restart), so the theme's isLightTheme has to be re-applied.
+        theme.applyStyle(R.style.Theme_ForgeBuild, true)
+        super.onConfigurationChanged(newConfig)
+    }
+
     override fun onResume() {
         super.onResume()
         resumeCounter++
@@ -198,6 +243,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        themeChoice = data.settings.theme
+        applyTheme(themeChoice)
 
         DownloadCoordinator.init(this)
         BrowserKeepAliveService.start(this)
@@ -213,7 +260,12 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            ForgeBuildTheme {
+            val dark = when (themeChoice) {
+                ThemeChoice.SYSTEM -> isSystemInDarkTheme()
+                ThemeChoice.LIGHT -> false
+                ThemeChoice.DARK -> true
+            }
+            ForgeBuildTheme(darkTheme = dark) {
                 val drawerState = rememberDrawerState(DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
                 val currentTab = tabs.getOrNull(activeTabIndex)
@@ -231,16 +283,7 @@ class MainActivity : ComponentActivity() {
                         drawerState.isOpen -> {
                             scope.launch { drawerState.close() }
                         }
-                        currentTab != null && currentTab.goBack() -> {
-                            // Handled by tab.goBack()
-                        }
-                        tabs.size > 1 -> {
-                            closeTab(activeTabIndex)
-                        }
-                        else -> {
-                            // Keep alive: move task to back instead of killing the activity process
-                            moveTaskToBack(true)
-                        }
+                        else -> goBack()
                     }
                 }
 
@@ -275,9 +318,20 @@ class MainActivity : ComponentActivity() {
                                 panel = it
                                 scope.launch { drawerState.close() }
                             },
-                            onOpenKeepAlive = {
-                                showOnboarding = true
+                            onOpenSettings = {
+                                showSettings = true
                                 scope.launch { drawerState.close() }
+                            },
+                            darkenSite = currentTab?.takeIf { dark && !it.isHomePage }
+                                ?.let { dataVersion; data.settings.darkenAllowed(Uri.parse(it.currentUrl).host.orEmpty()) },
+                            onToggleDarken = {
+                                currentTab?.let { t ->
+                                    val host = Uri.parse(t.currentUrl).host.orEmpty()
+                                    data.settings.setDarkenAllowed(host, !data.settings.darkenAllowed(host))
+                                    dataVersion++
+                                    t.allowDarkening(data.settings.darkenAllowed(host))
+                                    t.reload(bypassCache = false)
+                                }
                             },
                             onToggleDesktopMode = {
                                 currentTab?.toggleDesktopMode()
@@ -301,6 +355,16 @@ class MainActivity : ComponentActivity() {
                         BrowserScreen(
                             onOpenDrawer = { scope.launch { drawerState.open() } }
                         )
+
+                        if (showSettings) {
+                            SettingsScreen(
+                                theme = themeChoice,
+                                version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
+                                onTheme = { themeChoice = it; data.settings.theme = it; applyTheme(it); BackupManager.schedule(this@MainActivity) },
+                                onBackup = { panel = Panel.BACKUP },
+                                onKeepAlive = { showOnboarding = true },
+                                onClose = { showSettings = false })
+                        }
 
                         Panels()
 
@@ -329,10 +393,13 @@ class MainActivity : ComponentActivity() {
                                 target = target,
                                 onDismiss = { contextMenuTarget = null },
                                 onOpenInNewTab = { url ->
+                                    val from = currentTab?.uid
                                     newTab(url)
+                                    tabs.last().opener = from
                                 },
                                 onOpenInBackgroundTab = { url ->
                                     val bgTab = BrowserTab(System.nanoTime(), this@MainActivity, url, profileId = workspace)
+                                    bgTab.opener = currentTab?.uid
                                     wireTab(bgTab)
                                     tabs.add(bgTab)
                                     Toast.makeText(this@MainActivity, "Opened in background tab", Toast.LENGTH_SHORT).show()
@@ -384,6 +451,26 @@ class MainActivity : ComponentActivity() {
         addressText = if (current?.isHomePage == true) "" else (current?.currentUrl ?: "")
     }
 
+    private fun goBack() {
+        when (tabs.getOrNull(activeTabIndex)?.goBack()) {
+            is Back.Go -> persist()
+            Back.CloseToOpener -> closeToOpener(activeTabIndex)
+            // Keep alive: never kill the process from Back.
+            else -> if (tabs.size > 1) closeTab(activeTabIndex) else moveTaskToBack(true)
+        }
+    }
+
+    /** Closes a tab and shows the one that opened it, if that still exists. */
+    private fun closeToOpener(index: Int) {
+        val opener = tabs.getOrNull(index)?.opener
+        closeTab(index)
+        val at = tabs.indexOfFirst { it.uid == opener }
+        if (at >= 0) activeTabIndex = at
+        val current = tabs.getOrNull(activeTabIndex)
+        addressText = if (current?.isHomePage == true) "" else (current?.currentUrl ?: "")
+        persist()
+    }
+
     private fun closeOtherTabs() {
         val keep = tabs.getOrNull(activeTabIndex) ?: return
         val toRemove = tabs.filter { it.id != keep.id }
@@ -395,7 +482,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun wireTab(tab: BrowserTab) {
-        tab.webView.webViewClient = object : WebViewClient() {
+        tab.webView.webViewClient = object : tab.TrackingClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase() ?: ""
@@ -409,7 +496,7 @@ class MainActivity : ComponentActivity() {
                 // Let WebView handle all web links and internal browser execution schemes
                 // (including blob:, data:, about:, javascript:, file:, content:)
                 if (scheme in listOf("http", "https", "about", "data", "blob", "javascript", "content", "file")) {
-                    return false
+                    return super.shouldOverrideUrlLoading(view, request)
                 }
 
                 // Only launch external applications for actual intent/app schemes (e.g. mailto:, tel:, sms:, market:, intent:)
@@ -433,6 +520,8 @@ class MainActivity : ComponentActivity() {
                 tab.currentUrl = url
                 tab.isLoading = true
                 tab.progress = 10
+                super.onPageStarted(view, url, favicon)
+                tab.allowDarkening(data.settings.darkenAllowed(Uri.parse(url).host.orEmpty()))
                 if (tabs.getOrNull(activeTabIndex) == tab) {
                     addressText = if (isHome) "" else url
                 }
@@ -445,6 +534,7 @@ class MainActivity : ComponentActivity() {
                 tab.title = view.title?.takeIf { it.isNotBlank() } ?: tab.title
                 tab.isLoading = false
                 tab.progress = 100
+                super.onPageFinished(view, url)
                 tab.applyDesktopViewport()
                 tab.watchForms()
                 if (!isHome && loginId == null) {
@@ -552,6 +642,7 @@ class MainActivity : ComponentActivity() {
                     isNewWindow = true,
                     profileId = tab.profileId
                 )
+                newTab.opener = tab.uid
                 wireTab(newTab)
                 tabs.add(newTab)
                 activeTabIndex = tabs.lastIndex
@@ -565,7 +656,7 @@ class MainActivity : ComponentActivity() {
             override fun onCloseWindow(window: WebView?) {
                 val index = tabs.indexOfFirst { it.webView == window }
                 if (index >= 0 && tabs.size > 1) {
-                    closeTab(index)
+                    closeToOpener(index)
                 }
             }
 

@@ -12,6 +12,11 @@ data class SavedTab(
     val home: Boolean = false,
     /** Base64 WebView back/forward state; optional, the URL is the fallback. */
     val state: String? = null,
+    /** Stable identity, so a tab can remember which tab opened it. */
+    val uid: String = "",
+    val opener: String? = null,
+    /** Redirect pages that Back must skip. */
+    val bounced: List<String> = emptyList(),
 )
 data class Workspace(val tabs: List<SavedTab>, val active: Int)
 data class BrowserProfile(
@@ -92,7 +97,8 @@ class TabStore(private val dir: File) {
             mapOf(
                 "active" to value.active,
                 "tabs" to value.tabs.map {
-                    mapOf("url" to it.url, "title" to it.title, "desktop" to it.desktop, "home" to it.home, "state" to it.state)
+                    mapOf("url" to it.url, "title" to it.title, "desktop" to it.desktop, "home" to it.home, "state" to it.state,
+                        "uid" to it.uid, "opener" to it.opener, "bounced" to it.bounced)
                 },
             ),
         ),
@@ -101,7 +107,8 @@ class TabStore(private val dir: File) {
     fun load(workspace: String): Workspace {
         val m = readObject(file(workspace)) ?: return Workspace(emptyList(), 0)
         val tabs = m.objects("tabs").map {
-            SavedTab(it.str("url"), it.str("title"), it.bool("desktop"), it.bool("home"), it.strOrNull("state"))
+            SavedTab(it.str("url"), it.str("title"), it.bool("desktop"), it.bool("home"), it.strOrNull("state"),
+                it.str("uid"), it.strOrNull("opener"), (it["bounced"] as? List<*>)?.filterIsInstance<String>().orEmpty())
         }
         return Workspace(tabs, m.long("active").toInt().coerceIn(0, maxOf(0, tabs.size - 1)))
     }

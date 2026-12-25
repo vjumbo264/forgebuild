@@ -45,7 +45,7 @@ def restart():
 
 restart()
 wait("Guest")
-for entry, expected in (("Profiles", "Add profile"), ("Bookmarks", "History"), ("Backup", "Pick folder")):
+for entry, expected in (("Profiles", "Add profile"), ("Bookmarks", "History"), ("Settings", "Backup and restore")):
     tap("Menu and tabs")
     tap(entry)
     wait(expected)
@@ -57,6 +57,12 @@ for entry, expected in (("Profiles", "Add profile"), ("Bookmarks", "History"), (
         print("NOTE google sign-in page:", " | ".join(t for t in re.findall(r'(?:text|content-desc)="([^"]+)"', screen()))[:600])
         tap("Cancel")
         wait("Guest")
+    elif entry == "Settings":
+        tap("Backup and restore")
+        wait("Pick folder")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(2)
+        tap("Back")
     else:
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(2)
@@ -179,6 +185,62 @@ tap("Menu and tabs")
 wait("Close tabs drawer")
 tap("New Tab")
 passed("tab drawer and new tab")
+
+if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
+    sys.exit("Error: app crashed")
+
+# Back behaviour.
+def back():
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(3)
+def link(to):
+    return '<a style="display:block;font-size:40px;padding:60px 0" href="%s">GO-ON</a>' % to
+
+os.makedirs("/tmp/site/moved", exist_ok=True)
+page("moved/index.html", "<h1>PAGE-B</h1>")
+page("b.html", "<h1>PAGE-B</h1>")
+page("meta.html", '<meta http-equiv="refresh" content="0;url=b.html">')
+page("js.html", "<script>setTimeout(function(){location.href='b.html'},200)</script>hop")
+for name, target in (("meta", "meta.html"), ("script", "js.html"), ("server", "moved"), ("plain", "b.html")):
+    page("start-%s.html" % name, "<h1>PAGE-A</h1>" + link(target))
+    view("start-%s.html" % name)
+    tap("GO-ON")
+    wait("PAGE-B")
+    time.sleep(3)
+    back()
+    wait("PAGE-A")
+    time.sleep(3)
+    wait("PAGE-A")
+    passed("one Back after %s navigation" % name)
+
+view("popup.html")
+tap("OPEN-POPUP")
+wait("POPUP-TARGET")
+back()
+wait("OPEN-POPUP")
+passed("Back closes a link-opened tab")
+tap("OPEN-POPUP")
+wait("POPUP-TARGET")
+adb("shell", "input", "keyevent", "KEYCODE_HOME")
+time.sleep(3)
+restart()
+wait("POPUP-TARGET")
+back()
+wait("OPEN-POPUP")
+passed("opener remembered after restart")
+
+# Websites follow the chosen theme.
+page("scheme.html", """<h1 id="s"></h1><script>var q=matchMedia('(prefers-color-scheme: dark)');
+function f(){s.textContent=q.matches?'SCHEME-DARK':'SCHEME-LIGHT'}f();q.onchange=f</script>""")
+view("scheme.html")
+for choice, seen in (("Dark", "SCHEME-DARK"), ("Light", "SCHEME-LIGHT"), ("Dark", "SCHEME-DARK")):
+    tap("Menu and tabs")
+    tap("Settings")
+    tap(choice)
+    tap("Back")
+    wait(seen)
+    adb("shell", "screencap", "-p", "/sdcard/theme-%s.png" % choice)
+    passed("website sees " + seen)
 
 if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
     sys.exit("Error: app crashed")

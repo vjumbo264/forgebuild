@@ -49,7 +49,10 @@ fun TabsDrawerSheet(
     onCloseAllTabs: () -> Unit,
     onToggleDesktopMode: () -> Unit,
     onOpenDownloads: () -> Unit,
-    onOpenKeepAlive: () -> Unit,
+    onOpenSettings: () -> Unit,
+    /** Whether this site may be darkened; null when the question does not arise. */
+    darkenSite: Boolean?,
+    onToggleDarken: () -> Unit,
     onOpenPanel: (Panel) -> Unit,
     onCloseDrawer: () -> Unit,
     modifier: Modifier = Modifier
@@ -226,6 +229,13 @@ fun TabsDrawerSheet(
                 }
             }
 
+            if (darkenSite != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = s.sm), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Darken this site", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    Switch(checked = darkenSite, onCheckedChange = { onToggleDarken() })
+                }
+            }
+
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = s.xxs),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -324,20 +334,15 @@ fun TabsDrawerSheet(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { onOpenPanel(Panel.PROFILES) }) { Text("Profiles") }
                 TextButton(onClick = { onOpenPanel(Panel.LIBRARY) }) { Text("Bookmarks") }
-                TextButton(onClick = { onOpenPanel(Panel.BACKUP) }) { Text("Backup") }
+                TextButton(onClick = onOpenSettings) { Text("Settings") }
             }
 
             // --- Footer Utilities ---
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onOpenKeepAlive) {
-                    Icon(EngineIcons.BatterySaver, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(s.xxs))
-                    Text("Keep-Alive", style = MaterialTheme.typography.labelMedium)
-                }
                 if (tabs.size > 1) {
                     TextButton(onClick = onCloseAllTabs) {
                         Icon(EngineIcons.Delete, contentDescription = null, modifier = Modifier.size(16.dp))

@@ -17,6 +17,13 @@ import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
+import android.webkit.WebResourceRequest
+import android.webkit.WebViewClient
+import android.graphics.Bitmap
+import android.os.SystemClock
+import com.forgebuild.everbrowse.core.nav.Back
+import com.forgebuild.everbrowse.core.nav.BackPolicy
+import com.forgebuild.everbrowse.core.nav.RedirectTracker
 import android.webkit.WebView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
@@ -88,6 +95,11 @@ class BrowserTab(
     fun blobInfo(token: String) = blobNames.remove(token)
     private val bridge = PageBridge()
     var previousWebUrlBeforeHome: String? = null
+    var uid: String = UUID.randomUUID().toString()
+        private set
+    /** uid of the tab whose link opened this one. */
+    var opener: String? = null
+    val redirects = RedirectTracker()
 
 
     private val mobileUserAgent: String
@@ -136,6 +148,22 @@ class BrowserTab(
         addJavascriptInterface(bridge, "EverBrowseBlobBridge")
     }
 
+    /** Every tab's client extends this, so redirects are always noticed. */
+    open inner class TrackingClient : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (request.isForMainFrame) {
+                redirects.navigating(
+                    view.url, request.url.toString(), request.hasGesture(),
+                    Build.VERSION.SDK_INT >= 24 && request.isRedirect, SystemClock.elapsedRealtime())
+            }
+            return false
+        }
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = redirects.started()
+
+        override fun onPageFinished(view: WebView, url: String) = redirects.finished(SystemClock.elapsedRealtime())
+    }
+
     var restoredFromState = false
         private set
 
@@ -145,24 +173,11 @@ class BrowserTab(
         }
     }
 
-    fun updateThemeMode(isDark: Boolean) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                webView.settings.isAlgorithmicDarkeningAllowed = false
-            }
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK_STRATEGY)) {
-                WebSettingsCompat.setForceDarkStrategy(
-                    webView.settings,
-                    WebSettingsCompat.DARK_STRATEGY_WEB_THEME_DARKENING_ONLY
-                )
-            }
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
-                WebSettingsCompat.setForceDark(
-                    webView.settings,
-                    if (isDark) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
-                )
-            }
-        } catch (_: Exception) {}
+    /** Sites with their own dark style use it; others are darkened unless the user said not to. */
+    fun allowDarkening(allowed: Boolean) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, allowed)
+        }
     }
 
     fun downloadBlob(blobUrl: String, suggestedName: String? = null, mimeType: String? = null) {
@@ -224,6 +239,9 @@ class BrowserTab(
     }
 
     fun restore(saved: SavedTab) {
+        if (saved.uid.isNotBlank()) uid = saved.uid
+        opener = saved.opener
+        redirects.bounced.addAll(saved.bounced)
         if (saved.desktop) setDesktopMode(true, reloadNow = false)
         isHomePage = saved.home
         currentUrl = if (saved.home) AddressResolver.HOME_URL else saved.url
@@ -246,7 +264,8 @@ class BrowserTab(
         if (!restored) webView.loadUrl(saved.url)
     }
 
-    fun snapshot() = SavedTab(currentUrl, title, isDesktopMode, isHomePage, packState())
+    fun snapshot() = SavedTab(
+        currentUrl, title, isDesktopMode, isHomePage, packState(), uid, opener, redirects.bounced.toList())
 
     fun setDesktopMode(enabled: Boolean, reloadNow: Boolean = true) {
         if (isDesktopMode != enabled) {
@@ -299,6 +318,7 @@ class BrowserTab(
             webView.stopLoading()
         } else {
             previousWebUrlBeforeHome = null
+            redirects.chosen(resolved)
             // Colab and sites open in standard mobile mode by default, unless user has toggled desktop mode
             isHomePage = false
             currentUrl = resolved
@@ -354,28 +374,31 @@ class BrowserTab(
         }
     }
 
-    fun goBack(): Boolean {
+    /**
+     * One step back. Returns [Back.Go] when this tab moved, [Back.CloseToOpener] when the caller
+     * should close it, and [Back.Home] when there is nothing earlier (the tab is on Home already).
+     */
+    fun goBack(): Back {
         if (isHomePage) {
             val prev = previousWebUrlBeforeHome
             if (!prev.isNullOrBlank() && prev != AddressResolver.HOME_URL) {
                 previousWebUrlBeforeHome = null
                 isHomePage = false
                 currentUrl = prev
-                val wvUrl = webView.url
-                if (wvUrl.isNullOrBlank() || wvUrl == "about:blank" || wvUrl != prev) {
-                    webView.loadUrl(prev)
-                }
-                return true
+                if (webView.url != prev) webView.loadUrl(prev)
+                return Back.Go(-1)
             }
-            return false
+            return if (opener != null) Back.CloseToOpener else Back.Home
         }
-        if (webView.canGoBack()) {
-            webView.goBack()
-            return true
-        } else {
-            load(AddressResolver.HOME_URL)
-            return true
+        val list = webView.copyBackForwardList()
+        val urls = List(list.size) { list.getItemAtIndex(it).url }
+        val step = BackPolicy.decide(urls, list.currentIndex, redirects.bounced, opener != null)
+        when (step) {
+            is Back.Go -> webView.goBackOrForward(step.steps)
+            Back.Home -> { load(AddressResolver.HOME_URL); previousWebUrlBeforeHome = null }
+            Back.CloseToOpener -> {}
         }
+        return if (step == Back.Home) Back.Go(0) else step
     }
 
     val displayTitle: String

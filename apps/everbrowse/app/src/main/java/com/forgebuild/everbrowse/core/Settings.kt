@@ -1,0 +1,30 @@
+package com.forgebuild.everbrowse.core
+
+import java.io.File
+
+enum class ThemeChoice { SYSTEM, LIGHT, DARK }
+
+/** App settings, shared by every profile and guest. Lives under files/browser, so backups carry it. */
+class Settings(private val file: File) {
+    private val values = LinkedHashMap<String, Any?>().apply {
+        runCatching { if (file.isFile) putAll(Json.obj(file.readText())) }
+    }
+
+    var theme: ThemeChoice
+        @Synchronized get() = ThemeChoice.entries.firstOrNull { it.name == values.str("theme") } ?: ThemeChoice.SYSTEM
+        @Synchronized set(v) { values["theme"] = v.name; save() }
+
+    @Synchronized fun darkenAllowed(host: String) = host !in noDarken()
+
+    @Synchronized fun setDarkenAllowed(host: String, allowed: Boolean) {
+        if (host.isBlank()) return
+        val set = noDarken().toMutableSet()
+        if (allowed) set.remove(host) else set.add(host)
+        values["noDarken"] = set.sorted()
+        save()
+    }
+
+    private fun noDarken() = (values["noDarken"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
+
+    private fun save() = AtomicFiles.writeText(file, Json.write(values))
+}

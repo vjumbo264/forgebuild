@@ -10,6 +10,7 @@ import java.io.File
 /** Everything under files/browser is part of the backup. */
 class BrowserData(context: Context) {
     private val dir = File(context.filesDir, "browser")
+    val settings = com.forgebuild.everbrowse.core.Settings(File(dir, "settings.json"))
     val bookmarks = Bookmarks(File(dir, "bookmarks.json"))
     val history = History(File(dir, "history.json"))
     val tabs = TabStore(File(dir, "tabs"))
