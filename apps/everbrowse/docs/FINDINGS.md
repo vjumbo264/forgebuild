@@ -26,3 +26,8 @@
 - DECISION: profile data is deleted (cookies, storage) at once; the empty WebView profile is removed at next start (API limit).
 - DECISION: restore is applied at next app start, so the app closes after a successful restore.
 - KNOWN (unchanged behaviour): plain http:// is blocked by Android in release builds; web pages get camera/mic/location requests granted without asking; mixed content allowed.
+
+## 2026-12-25 session 3: audit before release
+- Found by reading applyAccounts: signing in again to an expired profile saved the sign-in tab over the profile's tabs. Fixed (reopen saved tabs). Needs a real Google account to exercise, so no automated test.
+- A sign-in check could be skipped while another was running; now queued. Results for closed tabs are ignored.
+- A backup that fails because data kept changing is now retried after 60 s.

@@ -52,7 +52,9 @@ for entry, expected in (("Profiles", "Add profile"), ("Bookmarks", "History"), (
     if entry == "Profiles":
         tap("Add profile")
         wait("Signing in to a profile")
-        time.sleep(8)
+        time.sleep(15)
+        # Evidence only (needs the internet): what Google shows inside a non-default profile.
+        print("NOTE google sign-in page:", " | ".join(t for t in re.findall(r'(?:text|content-desc)="([^"]+)"', screen()))[:600])
         tap("Cancel")
         wait("Guest")
     else:

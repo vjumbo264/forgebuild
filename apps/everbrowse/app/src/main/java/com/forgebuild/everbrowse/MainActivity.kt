@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
     private var loginId by mutableStateOf<String?>(null)
     private var beforeLogin: String? = null
     private var checking = false
+    private var recheck: String? = null
     private var lastCheck = 0L
     private var dataVersion by mutableIntStateOf(0)
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -828,7 +829,12 @@ class MainActivity : ComponentActivity() {
         if (!(host.endsWith(".google.com") || host == "google.com" || host.endsWith(".youtube.com"))) return
         val signingIn = loginId == id
         val now = System.currentTimeMillis()
-        if (checking || (!signingIn && now - lastCheck < 30_000)) return
+        if (checking) {
+            // The page that completes a sign-in may finish while an earlier check is running.
+            if (signingIn) recheck = url
+            return
+        }
+        if (!signingIn && now - lastCheck < 30_000) return
         checking = true
         lastCheck = now
         val agent = tab.webView.settings.userAgentString
@@ -836,7 +842,13 @@ class MainActivity : ComponentActivity() {
             val accounts = GoogleSession.accounts(id, agent)
             runOnUiThread {
                 checking = false
-                if (accounts != null && !isDestroyed) applyAccounts(id, accounts)
+                // A tab closed meanwhile (cancelled sign-in, workspace switch) no longer counts.
+                if (accounts != null && !isDestroyed && tabs.contains(tab)) {
+                    applyAccounts(id, accounts)
+                }
+                val next = recheck
+                recheck = null
+                if (next != null && loginId != null && !isDestroyed) tabs.getOrNull(activeTabIndex)?.let { checkSession(it, next) }
             }
         }
     }
@@ -862,7 +874,8 @@ class MainActivity : ComponentActivity() {
             else data.profiles.update(profile.copy(name = account.name, avatar = account.avatar, needsLogin = false))
             loginId = null
             data.profiles.activate(id)
-            persistNow()
+            // Signing in again keeps the profile's saved tabs; only a new profile keeps the sign-in tab.
+            if (profile == null) persistNow() else openWorkspace(id)
             dataVersion++
             Toast.makeText(this, "Profile ready: ${account.name} (${account.email})", Toast.LENGTH_LONG).show()
             BackupManager.schedule(this, 3_000)

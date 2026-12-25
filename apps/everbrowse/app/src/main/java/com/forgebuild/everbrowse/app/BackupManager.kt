@@ -142,7 +142,11 @@ object BackupManager {
                 "Last backup: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date())
             }.getOrElse { "Backup failed: ${it.message}" }
             report(app, message)
-            main.post { done(message) }
+            main.post {
+                // Browsing kept the data busy: try again shortly instead of waiting for the next change.
+                if (message.contains("kept changing")) schedule(app, 60_000)
+                done(message)
+            }
         }
     }
 
