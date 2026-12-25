@@ -23,9 +23,18 @@ object WebProfiles {
     fun attach(view: WebView, id: String?) {
         if (id == null) return
         check(supported) { "Profiles need a newer Android System WebView" }
-        ProfileStore.getInstance().getOrCreateProfile(id)
+        val store = ProfileStore.getInstance()
+        val isNew = id !in store.allProfileNames
+        store.getOrCreateProfile(id)
         WebViewCompat.setProfile(view, id)
-        cache[id] = WebViewCompat.getProfile(view).cookieManager
+        val profile = WebViewCompat.getProfile(view)
+        cache[id] = profile.cookieManager
+        // WebView saves its name-to-folder list late. If it was lost, a "new" profile can be given
+        // another profile's old folder, so a new profile is always emptied before use.
+        if (isNew) {
+            profile.cookieManager.removeAllCookies(null)
+            profile.webStorage.deleteAllData()
+        }
     }
 
     /** Cookie jar of a profile; null if it does not exist, never the guest jar by mistake. */

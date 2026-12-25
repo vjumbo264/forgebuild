@@ -49,10 +49,13 @@ class DeviceTest {
         }
         Thread.sleep(2000)
         onMain { WebProfiles.flush() }
-        Thread.sleep(2000)
+        // Chromium commits its profile list on a timer (about 10 s).
+        Thread.sleep(20_000)
     }
 
     @Test fun verify() {
+        val names = onMain { androidx.webkit.ProfileStore.getInstance().allProfileNames }
+        assertTrue("profile list lost: $names", names.containsAll(listOf("p_one", "p_two")))
         open("p_one"); open("p_two"); open(null)
         assertEquals("who=one", cookie("p_one"))
         assertEquals("who=two", cookie("p_two"))
@@ -86,6 +89,7 @@ class DeviceTest {
     @Test fun delete() {
         onMain { assertTrue(WebProfiles.delete("p_one")) }
         android.util.Log.i("EVTEST", state("sameProcess", "p_two", null))
+        Thread.sleep(20_000)
     }
 
     /** Next process: the survivors must still hold their own cookies, and a new profile an empty jar. */
