@@ -42,6 +42,7 @@ class DownloadTask(
     var total = -1L
     var etag: String? = null
     var lastModified: String? = null
+    var namedByServer = false
     var acceptsRanges = false
     var segments: MutableList<Segment> = mutableListOf()
     var error: String? = null
@@ -54,7 +55,7 @@ class DownloadTask(
     fun snapshot(): DownloadTask = DownloadTask(
         id, url, fileName, mimeType, userAgent, referer, profile, postBody, postContentType, directory, created,
     ).also {
-        it.state = state; it.total = total; it.etag = etag; it.lastModified = lastModified
+        it.state = state; it.total = total; it.etag = etag; it.lastModified = lastModified; it.namedByServer = namedByServer
         it.acceptsRanges = acceptsRanges; it.segments = segments.map { s -> s.copy() }.toMutableList()
         it.error = error; it.finalPath = finalPath; it.speed = speed
     }
@@ -65,7 +66,7 @@ class DownloadTask(
             "userAgent" to userAgent, "referer" to referer, "profile" to profile,
             "postBody" to postBody, "postContentType" to postContentType,
             "directory" to directory, "created" to created, "state" to state.name, "total" to total,
-            "etag" to etag, "lastModified" to lastModified, "ranges" to acceptsRanges,
+            "etag" to etag, "lastModified" to lastModified, "namedByServer" to namedByServer, "ranges" to acceptsRanges,
             "error" to error, "finalPath" to finalPath,
             "segments" to segments.map { mapOf("s" to it.start, "e" to it.end, "d" to it.done) },
         ),
@@ -83,6 +84,7 @@ class DownloadTask(
             t.state = runCatching { DownloadState.valueOf(m.str("state")) }.getOrDefault(DownloadState.PAUSED)
             t.total = m.long("total", -1)
             t.etag = m.strOrNull("etag"); t.lastModified = m.strOrNull("lastModified")
+            t.namedByServer = m.bool("namedByServer")
             t.acceptsRanges = m.bool("ranges"); t.error = m.strOrNull("error"); t.finalPath = m.strOrNull("finalPath")
             t.segments = m.objects("segments").map { Segment(it.long("s"), it.long("e", -1), it.long("d")) }.toMutableList()
             return t

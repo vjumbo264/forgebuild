@@ -15,8 +15,6 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
-import android.webkit.MimeTypeMap
-import android.webkit.URLUtil
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -33,6 +31,7 @@ import com.forgebuild.everbrowse.core.download.DownloadState
 import com.forgebuild.everbrowse.core.download.DownloadTask
 import com.forgebuild.everbrowse.core.download.EngineConfig
 import com.forgebuild.everbrowse.core.download.FileNames
+import com.forgebuild.everbrowse.core.download.FileTypes
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URLDecoder
@@ -290,13 +289,22 @@ object DownloadCoordinator {
             val result = runCatching {
                 val file = FileNames.unique(getDownloadDirectory(app), name)
                 FileOutputStream(file).use(write)
-                file
+                named(file)
             }
             main.post {
                 result.onSuccess { addFinished(it, mime); onComplete?.invoke(true, it.name) }
                     .onFailure { onComplete?.invoke(false, it.message ?: "could not save") }
             }
         }.start()
+    }
+
+    /** Renames a finished file whose name does not say what it is. */
+    fun named(file: File): File {
+        if (!FileTypes.vague(file.name)) return file
+        val better = FileTypes.fix(file.name, FileTypes.sniff(file))
+        if (better == file.name) return file
+        val target = FileNames.unique(file.parentFile!!, better)
+        return if (file.renameTo(target)) target else file
     }
 
     /** Lists a file that was written outside the engine (data: and blob: sources). Main thread. */
@@ -488,17 +496,11 @@ object DownloadCoordinator {
     }
 
     fun guessName(url: String, contentDisposition: String?, mimeType: String?): Pair<String, String> {
-        var name = FileNames.fromContentDisposition(contentDisposition)?.takeIf { it.isNotBlank() }
-            ?: URLUtil.guessFileName(url, contentDisposition, mimeType)
-        val mime = when {
-            !mimeType.isNullOrBlank() -> mimeType
-            name.contains('.') -> MimeTypeMap.getSingleton()
-                .getMimeTypeFromExtension(name.substringAfterLast('.').lowercase()) ?: "application/octet-stream"
-            else -> "application/octet-stream"
-        }
-        if (!name.contains('.')) {
-            MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.let { name = "$name.$it" }
-        }
+        val given = FileNames.fromContentDisposition(contentDisposition)?.takeIf { it.isNotBlank() }
+        // "image/*" and friends are not real types.
+        val declared = mimeType?.takeIf { it.isNotBlank() && !it.contains('*') && it != "application/octet-stream" }
+        val name = FileTypes.fix(given ?: FileTypes.nameFromUrl(url), declared)
+        val mime = declared ?: FileTypes.mimeFor(name) ?: "application/octet-stream"
         return name to mime
     }
 

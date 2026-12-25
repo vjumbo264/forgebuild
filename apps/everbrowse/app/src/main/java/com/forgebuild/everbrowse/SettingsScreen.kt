@@ -18,6 +18,8 @@ fun SettingsScreen(
     theme: ThemeChoice,
     version: String,
     onTheme: (ThemeChoice) -> Unit,
+    darkenUnsupported: Boolean,
+    onDarkenUnsupported: (Boolean) -> Unit,
     onBackup: () -> Unit,
     onKeepAlive: () -> Unit,
     onClose: () -> Unit,
@@ -37,6 +39,10 @@ fun SettingsScreen(
                         label = { Text(c.name.lowercase().replaceFirstChar(Char::uppercase)) })
                 }
             }
+            ListItem(
+                headlineContent = { Text("Force dark on websites") },
+                supportingContent = { Text("Darkens sites without a dark theme while the app is dark") },
+                trailingContent = { Switch(checked = darkenUnsupported, onCheckedChange = onDarkenUnsupported) })
             Section("Your data")
             Entry("Backup and restore", "Encrypted backup to a folder you choose", onBackup)
             Section("Background")

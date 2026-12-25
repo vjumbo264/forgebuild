@@ -372,7 +372,9 @@ class DownloadEngine(
             synchronized(lock) {
                 if (stopped || runs[task.id] !== this) return
                 val target = synchronized(FINAL_NAMES) {
-                    val t = FileNames.unique(File(task.directory), task.fileName)
+                    var wanted = task.fileName
+                    if (FileTypes.vague(wanted) && !task.namedByServer) wanted = FileTypes.fix(wanted, FileTypes.sniff(part))
+                    val t = FileNames.unique(File(task.directory), wanted)
                     if (!part.renameTo(t)) throw Fatal("Could not save the finished file")
                     t
                 }
@@ -473,7 +475,9 @@ class DownloadEngine(
                         ranges = total > 0 && task.postBody == null
                     }
                     val serverName = FileNames.fromContentDisposition(disposition)
-                    val name = FileNames.sanitize(serverName ?: task.fileName)
+                    var name = FileNames.sanitize(serverName ?: task.fileName)
+                    // A name the server chose is kept, even a real ".bin".
+                    if (serverName == null) name = FileTypes.fix(name, mime)
                     val ext = name.substringAfterLast('.', "").lowercase()
                     if (ext in BINARY && mime.contains("html") && disposition?.contains("attachment", true) != true) {
                         release(c)
@@ -481,6 +485,7 @@ class DownloadEngine(
                     }
                     return synchronized(lock) {
                         task.fileName = name
+                        task.namedByServer = serverName != null
                         if (mime.isNotBlank() && mime != "text/html" && mime != "application/octet-stream") task.mimeType = mime
                         task.total = total
                         task.acceptsRanges = ranges

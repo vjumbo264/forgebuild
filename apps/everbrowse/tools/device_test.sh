@@ -28,6 +28,10 @@ adb logcat -d -s EVTEST
 run afterDelete
 adb logcat -d -s EVTEST
 run listAccountsShape
+adb shell am force-stop $PKG
+out=$(adb shell am instrument -w -e class $PKG.BackTest $PKG.test/androidx.test.runner.AndroidJUnitRunner)
+echo "$out"
+echo "$out" | grep -q "OK (1 test)" || { echo "Error: BackTest: $(echo "$out" | head -20)"; exit 1; }
 # Smoke test: the app starts, opens a link, survives a force stop and starts again.
 for i in 1 2; do
   adb shell am force-stop $PKG

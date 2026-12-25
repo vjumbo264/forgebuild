@@ -322,7 +322,7 @@ class MainActivity : ComponentActivity() {
                                 showSettings = true
                                 scope.launch { drawerState.close() }
                             },
-                            darkenSite = currentTab?.takeIf { dark && !it.isHomePage }
+                            darkenSite = currentTab?.takeIf { dark && !it.isHomePage && dataVersion >= 0 && data.settings.darkenUnsupported }
                                 ?.let { dataVersion; data.settings.darkenAllowed(Uri.parse(it.currentUrl).host.orEmpty()) },
                             onToggleDarken = {
                                 currentTab?.let { t ->
@@ -361,6 +361,13 @@ class MainActivity : ComponentActivity() {
                                 theme = themeChoice,
                                 version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
                                 onTheme = { themeChoice = it; data.settings.theme = it; applyTheme(it); BackupManager.schedule(this@MainActivity) },
+                                darkenUnsupported = dataVersion.let { data.settings.darkenUnsupported },
+                                onDarkenUnsupported = { on ->
+                                    data.settings.darkenUnsupported = on
+                                    tabs.forEach { t -> t.allowDarkening(data.settings.darkenAllowed(Uri.parse(t.currentUrl).host.orEmpty())) }
+                                    dataVersion++
+                                    BackupManager.schedule(this@MainActivity)
+                                },
                                 onBackup = { panel = Panel.BACKUP },
                                 onKeepAlive = { showOnboarding = true },
                                 onClose = { showSettings = false })
@@ -689,7 +696,7 @@ class MainActivity : ComponentActivity() {
                         val target = FileNames.unique(DownloadCoordinator.getDownloadDirectory(this), FileNames.sanitize(name))
                         file.copyTo(target)
                         file.delete()
-                        target
+                        DownloadCoordinator.named(target)
                     }
                     runOnUiThread {
                         saved.onSuccess { DownloadCoordinator.addFinished(it, mime); showDownloadsSheet = true }

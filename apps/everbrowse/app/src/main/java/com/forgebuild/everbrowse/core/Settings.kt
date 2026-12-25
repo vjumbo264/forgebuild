@@ -14,7 +14,12 @@ class Settings(private val file: File) {
         @Synchronized get() = ThemeChoice.entries.firstOrNull { it.name == values.str("theme") } ?: ThemeChoice.SYSTEM
         @Synchronized set(v) { values["theme"] = v.name; save() }
 
-    @Synchronized fun darkenAllowed(host: String) = host !in noDarken()
+    /** Force a dark style on websites that have none. */
+    var darkenUnsupported: Boolean
+        @Synchronized get() = values.bool("darkenUnsupported", true)
+        @Synchronized set(v) { values["darkenUnsupported"] = v; save() }
+
+    @Synchronized fun darkenAllowed(host: String) = darkenUnsupported && host !in noDarken()
 
     @Synchronized fun setDarkenAllowed(host: String, allowed: Boolean) {
         if (host.isBlank()) return
