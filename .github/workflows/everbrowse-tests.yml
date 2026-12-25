@@ -53,6 +53,6 @@ jobs:
           working-directory: apps/everbrowse
           script: bash tools/device_test.sh > /tmp/device.log 2>&1
       - if: always()
-        run: grep -E 'NOTE|verified|device tests passed' /tmp/device.log | cut -c1-600 | while read -r l; do echo "::notice::$l"; done
+        run: grep -E 'NOTE|verified|device tests passed|^Error' /tmp/device.log | cut -c1-1500 | while read -r l; do echo "::notice::$l"; done
       - if: failure()
         run: bash tools/annotate.sh /tmp/device.log /tmp/build.log
