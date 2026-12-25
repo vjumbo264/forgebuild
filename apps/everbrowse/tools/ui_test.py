@@ -77,5 +77,22 @@ for _ in range(60):
     time.sleep(2)
 else:
     sys.exit("Error: download did not complete: " + adb("shell", "ls", "-la", "/sdcard/Download") + screen()[:1500])
+# A blob: download larger than one chunk.
+open("/tmp/site/blob.html", "w").write("""<script>
+var b = new Uint8Array(3000000); for (var i = 0; i < b.length; i++) b[i] = i % 251;
+var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b])); a.download = 'evblob.bin';
+document.documentElement.appendChild(a); setTimeout(function () { a.click(); }, 1000);
+</script><p>blob</p>""")
+restart()
+adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "http://10.0.2.2:8000/blob.html", "-n", PKG + "/.MainActivity")
+blob = hashlib.sha256(bytes(i % 251 for i in range(3000000))).hexdigest()
+for _ in range(45):
+    # WebView may not pass the download attribute through, so match by content.
+    if blob in adb("shell", "sha256sum /sdcard/Download/*"):
+        print("blob download verified")
+        break
+    time.sleep(2)
+else:
+    sys.exit("Error: blob download did not complete: " + adb("shell", "ls", "-la", "/sdcard/Download"))
 if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
     sys.exit("Error: app crashed")

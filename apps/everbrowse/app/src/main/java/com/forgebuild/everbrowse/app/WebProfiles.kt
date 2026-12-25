@@ -33,13 +33,17 @@ object WebProfiles {
         if (id == null) return CookieManager.getInstance()
         cache[id]?.let { return it }
         if (!supported) return null
+        // A deleted profile has no jar; asking the store for it anyway can throw inside WebView.
         val load = {
-            ProfileStore.getInstance().getProfile(id)?.cookieManager?.let { cache[id] = it }
+            runCatching {
+                val store = ProfileStore.getInstance()
+                if (id in store.allProfileNames) store.getProfile(id)?.cookieManager?.let { cache[id] = it }
+            }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) load()
         else {
             val latch = CountDownLatch(1)
-            main.post { runCatching { load() }; latch.countDown() }
+            main.post { load(); latch.countDown() }
             latch.await(5, TimeUnit.SECONDS)
         }
         return cache[id]

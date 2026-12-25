@@ -19,3 +19,10 @@
 - Resuming from commit 8aaa6ea: core engine, stores, backup format done. Remaining: Android wiring, UI, tests workflow, release.
 - CI logs are not downloadable from the sandbox (blob host blocked); tools/annotate.sh publishes failures as annotations.
 - Emulator API 35 (run 51839492298): multi-profile supported, separate cookies per profile survive a process restart; snapshot+encrypt of app_webview works.
+
+## 2026-12-25 Android wiring
+- DECISION: no response stream exists for WebView downloads; replay urlencoded form POSTs instead.
+- DECISION: Google cannot sign out one account, so an intruding account signs the whole profile out; AddSession pages are blocked.
+- DECISION: profile data is deleted (cookies, storage) at once; the empty WebView profile is removed at next start (API limit).
+- DECISION: restore is applied at next app start, so the app closes after a successful restore.
+- KNOWN (unchanged behaviour): plain http:// is blocked by Android in release builds; web pages get camera/mic/location requests granted without asking; mixed content allowed.
