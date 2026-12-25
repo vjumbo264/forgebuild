@@ -124,11 +124,11 @@ restart()
 wait("PERSISTED-PAGE")
 passed("tab shown again after force stop")
 
-page("alert.html", "<script>setTimeout(function(){alert('EV-ALERT')},1500)</script>alert page")
+page("alert.html", "<script>if (!localStorage.shown) setTimeout(function(){localStorage.shown=1;alert('EV-ALERT')},1500)</script>alert page")
 view("alert.html")
 wait("EV-ALERT")
+tap("OK")
 passed("JavaScript dialog")
-adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 page("target.html", "<h1>POPUP-TARGET</h1>")
 page("popup.html", '<a style="display:block;font-size:40px;padding:60px 0" target="_blank" href="target.html">OPEN-POPUP</a>')
