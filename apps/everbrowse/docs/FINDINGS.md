@@ -37,3 +37,7 @@
 - Releasing from main; upgrade from v16 is checked afterwards by everbrowse-upgrade.yml.
 
 - Released everbrowse-v17 (2938814 bytes). Upgrade run 51862233155: certificate equals v16, default-profile cookies survived.
+
+## 2026-12-26 round 2 start
+- Access works: git over HTTPS with a credential helper (token never in URL or repo).
+- DECISION: G14 (icon, added by Victor) done first: self-contained. Released with G13.

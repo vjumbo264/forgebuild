@@ -956,5 +956,107 @@
     "release_tag": "everbrowse-v17",
     "last_updated": "2026-12-26",
     "last_session_note": "Released and upgrade-verified."
+  },
+  "round_2": {
+    "status": "in_progress",
+    "current_phase": "G14",
+    "queue": [
+      {
+        "id": "G1",
+        "title": "Settings page and decluttering",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G2",
+        "title": "Correct Back behaviour",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G3",
+        "title": "Address bar like Chrome",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G4",
+        "title": "Home screen own sites with icons",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G5",
+        "title": "Websites follow app theme",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G6",
+        "title": "UI scale for websites",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G7",
+        "title": "Ad blocker",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G8",
+        "title": "Website notifications",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G9",
+        "title": "Better profiles page",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G10",
+        "title": "Backup covers new data",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G11",
+        "title": "IDM-style download manager behaviour",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G12",
+        "title": "Better-looking download manager",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G13",
+        "title": "Release",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "G14",
+        "title": "New app icon (normal + themed)",
+        "status": "todo",
+        "notes": ""
+      }
+    ],
+    "completed": [],
+    "next_steps": [
+      "G14 icon (small, independent), then G1..G13 in order"
+    ],
+    "decisions": [
+      "G14 is done first because it is self-contained; it ships with the G13 release",
+      "Token redacted from the saved prompt because the repo is public"
+    ],
+    "known_issues": [],
+    "release_tag": null,
+    "last_updated": "2026-12-26",
+    "last_session_note": "Round 2 started"
   }
 }
