@@ -4,7 +4,7 @@
   "package": "com.forgebuild.everbrowse",
   "build_complete": true,
   "current_release": "everbrowse-v16",
-  "updated_by": "operator prompt #19 \u2014 Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
+  "updated_by": "operator prompt #19 — Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
   "notes": "Operator instruction #8 received: Replace app icon with modern high-quality icon, and fix keyboard cursor visibility in dark mode and light mode. Seeding tasks t33-t37.",
   "tasks": [
     {
@@ -59,7 +59,7 @@
       "id": "t5c",
       "title": "File upload protection (onShowFileChooser via ActivityResultLauncher) + downloads via Engine SafeSave",
       "status": "done",
-      "notes": "onShowFileChooser via ActivityResultLauncher (file uploads don't destroy Activity); downloads via Engine SafeSave (SAF ACTION_CREATE_DOCUMENT) with MIME/name guessing + in-app download status \u2014 DownloadManager deliberately NOT used per contract (substitution recorded).",
+      "notes": "onShowFileChooser via ActivityResultLauncher (file uploads don't destroy Activity); downloads via Engine SafeSave (SAF ACTION_CREATE_DOCUMENT) with MIME/name guessing + in-app download status — DownloadManager deliberately NOT used per contract (substitution recorded).",
       "commits": [],
       "files": []
     },
@@ -881,5 +881,65 @@
       "used": "MediaStore.Downloads (Android 10+) and Environment.DIRECTORY_DOWNLOADS (Android <= 28) with WRITE_EXTERNAL_STORAGE permission flow"
     }
   ],
-  "target_release": "everbrowse-v16"
+  "target_release": "everbrowse-v16",
+  "profiles_downloads_backup": {
+    "status": "in_progress",
+    "current_phase": "F0/F1",
+    "queue": [
+      {
+        "id": "F0",
+        "title": "WebView multi-profile proof",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "F1",
+        "title": "Download engine rebuild",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "F2",
+        "title": "Persistent tabs, bookmarks, history",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "F3",
+        "title": "Profiles and guest mode",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "F4",
+        "title": "Encrypted backup and restore",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "F5",
+        "title": "Security check",
+        "status": "todo",
+        "notes": ""
+      },
+      {
+        "id": "F6",
+        "title": "Release",
+        "status": "todo",
+        "notes": ""
+      }
+    ],
+    "completed": [],
+    "next_steps": [
+      "Write core/download engine + JVM tests"
+    ],
+    "decisions": [
+      "Operator override: never stop to wait for Victor; record unverified items.",
+      "No separate F0 proof release; emulator instrumented test is the proof."
+    ],
+    "known_issues": [],
+    "release_tag": null,
+    "last_updated": "2026-12-25",
+    "last_session_note": "Repo inspected; work starts on branch wip-everbrowse."
+  }
 }
