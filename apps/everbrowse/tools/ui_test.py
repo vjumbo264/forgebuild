@@ -59,6 +59,12 @@ for entry, expected in (("Profiles", "Add profile"), ("Bookmarks", "History"), (
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(2)
 
+if "--screens" in sys.argv:
+    if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
+        sys.exit("Error: app crashed")
+    print("screens verified")
+    sys.exit(0)
+
 # A real download through WebView, the engine, the service and the public Downloads folder.
 os.makedirs("/tmp/site", exist_ok=True)
 data = os.urandom(6_000_000)

@@ -41,4 +41,12 @@ done
 adb shell run-as $PKG cat files/browser/tabs/guest.json | grep -q example.com
 python3 tools/ui_test.py
 if adb logcat -d | grep -A5 "FATAL EXCEPTION" | grep -q $PKG; then adb logcat -d | grep -A30 "FATAL EXCEPTION"; exit 1; fi
+# The shrunk (R8) build, signed with a throwaway key: it must start and open every screen.
+BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+keytool -genkeypair -keystore /tmp/t.jks -storepass android -keypass android -alias t -keyalg RSA -validity 1 -dname CN=test
+$BT/apksigner sign --ks /tmp/t.jks --ks-pass pass:android --out /tmp/release.apk app/build/outputs/apk/release/app-release*.apk
+adb uninstall $PKG
+adb logcat -c
+adb install /tmp/release.apk
+python3 tools/ui_test.py --screens
 echo "device tests passed"

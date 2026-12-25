@@ -44,7 +44,7 @@ jobs:
       - run: |
           set -o pipefail
           chmod +x gradlew
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon 2>&1 | tee /tmp/build.log
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease --no-daemon 2>&1 | tee /tmp/build.log
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
