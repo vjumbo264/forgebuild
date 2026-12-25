@@ -7,3 +7,9 @@
 - No tests exist for this app. Plan: Android-free logic under `everbrowse/core/` with JVM unit tests; emulator tests in a new workflow `everbrowse-tests.yml`.
 - Extra risks seen: `EverBrowseBlobBridge` is callable by any web page; `allowBackup` not set (defaults to true); `BootReceiver` exported.
 - DECISION (operator override): no stop after F0. No separate proof release: nobody will try it, so an emulator test is the proof. Real Google sign-in stays unverified.
+
+## 2026-12-25 F1 engine core
+- New `core/download/` is Android-free. Local loop: `kotlinc core + tests`, run JUnit (kotlinc 2.4.0 from GitHub releases; no Android SDK locally).
+- DECISION: no FileChannel for writes: interrupting one writer thread closes the channel for all. Use RandomAccessFile under the task lock.
+- Bug found by test: without range support each retry reset the failure counter on first byte, so a always-truncating server was retried forever. Counter now resets only when ranges work.
+- 22 tests pass 5 times in a row.
