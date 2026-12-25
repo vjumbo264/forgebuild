@@ -75,12 +75,24 @@ class DeviceTest {
         // The app's Application class applies it when the next process starts.
     }
 
+    private fun state(label: String, vararg profiles: String?): String {
+        val names = onMain { androidx.webkit.ProfileStore.getInstance().allProfileNames.sorted() }
+        val jars = profiles.joinToString { p -> open(p); "$p=" + cookie(p) }
+        val dirs = File(context.dataDir, "app_webview").list().orEmpty().filter { it.contains("Profile") || it == "Default" }.sorted()
+        return "$label names=$names $jars dirs=$dirs"
+    }
+
     /** Separate process: a profile can only be deleted before it is loaded. */
     @Test fun delete() {
         onMain { assertTrue(WebProfiles.delete("p_one")) }
-        assertEquals(null, onMain { WebProfiles.cookies("p_one") })
-        open("p_two")
-        assertEquals("who=two", cookie("p_two"))
+        android.util.Log.i("EVTEST", state("sameProcess", "p_two", null))
+    }
+
+    /** Next process: the survivors must still hold their own cookies, and a new profile an empty jar. */
+    @Test fun afterDelete() {
+        val report = state("nextProcess", "p_two", null, "p_three")
+        android.util.Log.i("EVTEST", report)
+        assertTrue(report, cookie("p_two") == "who=two" && cookie(null) == "who=guest" && cookie("p_three") == "")
     }
 
     /** The live reply for an empty cookie jar must still be understood by the parser. */

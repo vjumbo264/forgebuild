@@ -116,6 +116,8 @@ class DownloadEngineTest {
         val e = engine()
         val id = e.add(request(s.url()), out)
         await("some progress") { e.get(id)!!.downloaded > 300_000 }
+        // Progress reaches disk on a timer; wait for the first save that records bytes.
+        await("saved progress") { DownloadTask.fromJson(File(state, "$id.json").readText()).downloaded > 0 }
         // What a killed process leaves behind: copy the state file first (it may lag the data), then the data.
         val state2 = File(root, "state2").apply { mkdirs() }
         File(state, "$id.json").copyTo(File(state2, "$id.json"))

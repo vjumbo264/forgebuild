@@ -23,6 +23,9 @@ adb shell run-as $PKG cp /data/local/tmp/test.evbk files/test.evbk
 run restore
 run verify
 run delete
+adb logcat -d -s EVTEST
+run afterDelete
+adb logcat -d -s EVTEST
 run listAccountsShape
 # Smoke test: the app starts, opens a link, survives a force stop and starts again.
 for i in 1 2; do
