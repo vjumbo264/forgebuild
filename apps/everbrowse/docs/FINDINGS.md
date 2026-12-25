@@ -7,3 +7,31 @@
 - No tests exist for this app. Plan: Android-free logic under `everbrowse/core/` with JVM unit tests; emulator tests in a new workflow `everbrowse-tests.yml`.
 - Extra risks seen: `EverBrowseBlobBridge` is callable by any web page; `allowBackup` not set (defaults to true); `BootReceiver` exported.
 - DECISION (operator override): no stop after F0. No separate proof release: nobody will try it, so an emulator test is the proof. Real Google sign-in stays unverified.
+
+## 2026-12-25 F1 engine core
+- New `core/download/` is Android-free. Local loop: `kotlinc core + tests`, run JUnit (kotlinc 2.4.0 from GitHub releases; no Android SDK locally).
+- DECISION: no FileChannel for writes: interrupting one writer thread closes the channel for all. Use RandomAccessFile under the task lock.
+- Bug found by test: without range support each retry reset the failure counter on first byte, so a always-truncating server was retried forever. Counter now resets only when ranges work.
+- 22 tests pass 5 times in a row.
+
+## 2026-12-25 session 2
+- REQUIREMENT (Victor): profiles are labelled with Google account name + Gmail address everywhere (see BUILD_PROMPT addendum).
+- Resuming from commit 8aaa6ea: core engine, stores, backup format done. Remaining: Android wiring, UI, tests workflow, release.
+- CI logs are not downloadable from the sandbox (blob host blocked); tools/annotate.sh publishes failures as annotations.
+- Emulator API 35 (run 51839492298): multi-profile supported, separate cookies per profile survive a process restart; snapshot+encrypt of app_webview works.
+
+## 2026-12-25 Android wiring
+- DECISION: no response stream exists for WebView downloads; replay urlencoded form POSTs instead.
+- DECISION: Google cannot sign out one account, so an intruding account signs the whole profile out; AddSession pages are blocked.
+- DECISION: profile data is deleted (cookies, storage) at once; the empty WebView profile is removed at next start (API limit).
+- DECISION: restore is applied at next app start, so the app closes after a successful restore.
+- KNOWN (unchanged behaviour): plain http:// is blocked by Android in release builds; web pages get camera/mic/location requests granted without asking; mixed content allowed.
+
+## 2026-12-25 session 3: audit before release
+- Found by reading applyAccounts: signing in again to an expired profile saved the sign-in tab over the profile's tabs. Fixed (reopen saved tabs). Needs a real Google account to exercise, so no automated test.
+- A sign-in check could be skipped while another was running; now queued. Results for closed tabs are ignored.
+- A backup that fails because data kept changing is now retried after 60 s.
+
+## 2026-12-26
+- Run 51859876720 passed all unit and emulator checks. UI test failures before it were test faults (repeating alert, file input label).
+- Releasing from main; upgrade from v16 is checked afterwards by everbrowse-upgrade.yml.

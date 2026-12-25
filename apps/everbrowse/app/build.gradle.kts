@@ -24,6 +24,7 @@ android {
         versionCode = (project.findProperty("forgebuildVersionCode") as? String)?.toIntOrNull() ?: 1
         versionName = (project.findProperty("forgebuildVersionName") as? String) ?: "1"
         vectorDrawables { useSupportLibrary = true }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -82,5 +83,11 @@ dependencies {
     // layer (com.forgebuild.engine.data.CacheFirstStore) — justified engine-level
     // dependency, do not remove even though the starter UI itself is coroutine-free.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Argon2id for the backup key.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     debugImplementation("androidx.compose.ui:ui-tooling:$composeTrain")
 }

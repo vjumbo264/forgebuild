@@ -4,23 +4,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-/**
- * BroadcastReceiver for handling interactive notification actions:
- * Pause, Resume, and Cancel download from the Android notification bar.
- */
+/** Pause, resume, cancel and pause-all buttons on download notifications. */
 class DownloadActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val downloadId = intent.getStringExtra(EXTRA_DOWNLOAD_ID) ?: return
+        if (intent.action == ACTION_PAUSE_ALL) return DownloadCoordinator.pauseAll(context)
+        val id = intent.getStringExtra(EXTRA_DOWNLOAD_ID) ?: return
         when (intent.action) {
-            ACTION_PAUSE_DOWNLOAD -> {
-                DownloadCoordinator.pauseDownload(context, downloadId)
-            }
-            ACTION_RESUME_DOWNLOAD -> {
-                DownloadCoordinator.resumeDownload(context, downloadId)
-            }
-            ACTION_CANCEL_DOWNLOAD -> {
-                DownloadCoordinator.cancelDownload(context, downloadId)
-            }
+            ACTION_PAUSE_DOWNLOAD -> DownloadCoordinator.pauseDownload(context, id)
+            ACTION_RESUME_DOWNLOAD -> DownloadCoordinator.resumeDownload(context, id)
+            ACTION_CANCEL_DOWNLOAD -> DownloadCoordinator.cancelDownload(context, id)
         }
     }
 
@@ -28,6 +20,7 @@ class DownloadActionReceiver : BroadcastReceiver() {
         const val ACTION_PAUSE_DOWNLOAD = "com.forgebuild.everbrowse.ACTION_PAUSE_DOWNLOAD"
         const val ACTION_RESUME_DOWNLOAD = "com.forgebuild.everbrowse.ACTION_RESUME_DOWNLOAD"
         const val ACTION_CANCEL_DOWNLOAD = "com.forgebuild.everbrowse.ACTION_CANCEL_DOWNLOAD"
+        const val ACTION_PAUSE_ALL = "com.forgebuild.everbrowse.ACTION_PAUSE_ALL"
         const val EXTRA_DOWNLOAD_ID = "download_id"
     }
 }

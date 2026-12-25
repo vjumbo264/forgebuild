@@ -4,6 +4,14 @@ import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
+import com.forgebuild.everbrowse.app.BackupManager
+import com.forgebuild.everbrowse.app.GoogleSession
+import com.forgebuild.everbrowse.app.WebProfiles
+import com.forgebuild.everbrowse.core.data.BrowserProfile
+import com.forgebuild.everbrowse.core.data.GoogleAccount
+import com.forgebuild.everbrowse.core.data.SessionCheck
+import com.forgebuild.everbrowse.core.data.Workspace
+import com.forgebuild.everbrowse.core.download.FileNames
 import android.app.AlarmManager
 import android.app.AlertDialog as AndroidAlertDialog
 import android.app.admin.DevicePolicyManager
@@ -111,6 +119,8 @@ import kotlinx.coroutines.launch
  */
 class MainActivity : ComponentActivity() {
 
+    private companion object { const val GUEST = "guest" }
+
     // ---- browser state ----
     private val tabs = mutableStateListOf<BrowserTab>()
     private var activeTabIndex by mutableIntStateOf(0)
@@ -119,6 +129,29 @@ class MainActivity : ComponentActivity() {
     private var hasPromptedPermissions by mutableStateOf(false)
     private var resumeCounter by mutableIntStateOf(0)
     private var showDownloadsSheet by mutableStateOf(false)
+    private var panel by mutableStateOf<Panel?>(null)
+
+    // ---- profiles ----
+    private val data by lazy { (application as EverBrowseApp).data }
+    /** Workspace on screen: a profile id, or null for guest. */
+    private var workspace by mutableStateOf<String?>(null)
+    /** Profile currently being signed in (new or expired). */
+    private var loginId by mutableStateOf<String?>(null)
+    private var beforeLogin: String? = null
+    private var checking = false
+    private var recheck: String? = null
+    private var lastCheck = 0L
+    private var dataVersion by mutableIntStateOf(0)
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            BackupManager.setFolder(this, uri)
+            dataVersion++
+        }
+    }
+    private var restoreFile by mutableStateOf<Uri?>(null)
+    private val restorePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreFile = uri }
 
     // File-upload callback held across system picker
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -169,15 +202,9 @@ class MainActivity : ComponentActivity() {
         DownloadCoordinator.init(this)
         BrowserKeepAliveService.start(this)
 
-        if (savedInstanceState != null) {
-            restoreTabs(savedInstanceState)
-        }
-
-        if (tabs.isEmpty()) {
-            val initial = intent?.dataString ?: AddressResolver.HOME_URL
-            newTab(initial)
-            intent?.dataString?.let { intent.data = null }
-        }
+        (application as EverBrowseApp).deleteDoomedProfiles()
+        openWorkspace(data.profiles.active.takeIf { WebProfiles.supported })
+        openIntent(intent)
 
         // Auto-prompt keep-alive setup on startup if missing
         if (!hasPromptedPermissions && needsKeepAlivePermissions()) {
@@ -244,6 +271,10 @@ class MainActivity : ComponentActivity() {
                                 closeOtherTabs()
                                 scope.launch { drawerState.close() }
                             },
+                            onOpenPanel = {
+                                panel = it
+                                scope.launch { drawerState.close() }
+                            },
                             onOpenKeepAlive = {
                                 showOnboarding = true
                                 scope.launch { drawerState.close() }
@@ -271,6 +302,8 @@ class MainActivity : ComponentActivity() {
                             onOpenDrawer = { scope.launch { drawerState.open() } }
                         )
 
+                        Panels()
+
                         if (showOnboarding) {
                             OnboardingDialog()
                         }
@@ -278,7 +311,15 @@ class MainActivity : ComponentActivity() {
                             DownloadManagerSheet(
                                 onDismiss = { showDownloadsSheet = false },
                                 onRetryDownload = { record ->
-                                    DownloadCoordinator.retryDownload(this@MainActivity, record)
+                                    if (record.needsLink && !record.referer.isNullOrBlank()) {
+                                        // Open the source page; the next download captured there replaces the link.
+                                        DownloadCoordinator.refreshing = record.id
+                                        showDownloadsSheet = false
+                                        newTab(record.referer!!)
+                                        Toast.makeText(this@MainActivity, "Start the download again on this page to refresh the link", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        DownloadCoordinator.retryDownload(this@MainActivity, record)
+                                    }
                                 }
                             )
                         }
@@ -291,7 +332,7 @@ class MainActivity : ComponentActivity() {
                                     newTab(url)
                                 },
                                 onOpenInBackgroundTab = { url ->
-                                    val bgTab = BrowserTab(System.nanoTime(), this@MainActivity, url)
+                                    val bgTab = BrowserTab(System.nanoTime(), this@MainActivity, url, profileId = workspace)
                                     wireTab(bgTab)
                                     tabs.add(bgTab)
                                     Toast.makeText(this@MainActivity, "Opened in background tab", Toast.LENGTH_SHORT).show()
@@ -306,7 +347,8 @@ class MainActivity : ComponentActivity() {
                                             suggestedName = name,
                                             mimeType = mime,
                                             userAgent = currentTab?.webView?.settings?.userAgentString,
-                                            referer = currentTab?.currentUrl
+                                            referer = currentTab?.currentUrl,
+                                            profile = currentTab?.profileId
                                         )
                                         triggerDownload(pending)
                                     }
@@ -322,7 +364,7 @@ class MainActivity : ComponentActivity() {
     // ---------------- tab management ----------------
 
     private fun newTab(url: String) {
-        val tab = BrowserTab(System.nanoTime(), this, url)
+        val tab = BrowserTab(System.nanoTime(), this, url, profileId = workspace)
         wireTab(tab)
         tabs.add(tab)
         activeTabIndex = tabs.lastIndex
@@ -337,6 +379,7 @@ class MainActivity : ComponentActivity() {
             newTab(AddressResolver.HOME_URL)
         }
         activeTabIndex = activeTabIndex.coerceIn(0, tabs.lastIndex)
+        persist()
         val current = tabs.getOrNull(activeTabIndex)
         addressText = if (current?.isHomePage == true) "" else (current?.currentUrl ?: "")
     }
@@ -348,6 +391,7 @@ class MainActivity : ComponentActivity() {
         tabs.clear()
         tabs.add(keep)
         activeTabIndex = 0
+        persist()
     }
 
     private fun wireTab(tab: BrowserTab) {
@@ -355,6 +399,12 @@ class MainActivity : ComponentActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase() ?: ""
+
+                // One Google account per profile: never open Google's "add another account" page.
+                if (tab.profileId != null && GoogleAccount.isAddSessionUrl(uri.toString())) {
+                    Toast.makeText(this@MainActivity, "A profile holds one Google account. Add another profile instead.", Toast.LENGTH_LONG).show()
+                    return true
+                }
 
                 // Let WebView handle all web links and internal browser execution schemes
                 // (including blob:, data:, about:, javascript:, file:, content:)
@@ -396,6 +446,12 @@ class MainActivity : ComponentActivity() {
                 tab.isLoading = false
                 tab.progress = 100
                 tab.applyDesktopViewport()
+                tab.watchForms()
+                if (!isHome && loginId == null) {
+                    data.history.record(url, tab.title)
+                }
+                persist()
+                checkSession(tab, url)
                 if (tabs.getOrNull(activeTabIndex) == tab) {
                     addressText = if (isHome) "" else url
                 }
@@ -493,7 +549,8 @@ class MainActivity : ComponentActivity() {
                     id = System.nanoTime(),
                     context = this@MainActivity,
                     initialUrl = "",
-                    isNewWindow = true
+                    isNewWindow = true,
+                    profileId = tab.profileId
                 )
                 wireTab(newTab)
                 tabs.add(newTab)
@@ -530,15 +587,25 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Bridge for blob: downloads converted into base64 data URLs
-        tab.onBlobDownloadListener = { dataUrl, name, mime ->
-            val pending = DownloadCoordinator.PendingDownload(
-                url = dataUrl,
-                suggestedName = name,
-                mimeType = mime,
-                referer = tab.currentUrl
-            )
-            triggerDownload(pending)
+        // blob: downloads arrive as a finished temporary file.
+        tab.onBlobFile = { token, file ->
+            val (name, mime) = tab.blobInfo(token) ?: ("download" to "application/octet-stream")
+            if (file == null) {
+                Toast.makeText(this, "Download failed: the page's file could not be read", Toast.LENGTH_LONG).show()
+            } else {
+                io.execute {
+                    val saved = runCatching {
+                        val target = FileNames.unique(DownloadCoordinator.getDownloadDirectory(this), FileNames.sanitize(name))
+                        file.copyTo(target)
+                        file.delete()
+                        target
+                    }
+                    runOnUiThread {
+                        saved.onSuccess { DownloadCoordinator.addFinished(it, mime); showDownloadsSheet = true }
+                            .onFailure { Toast.makeText(this, "Download failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                    }
+                }
+            }
         }
 
         // Long-press context menu for links, images, and image-links
@@ -600,7 +667,10 @@ class MainActivity : ComponentActivity() {
                     mimeType = resolvedMime,
                     userAgent = userAgent.ifBlank { tab.webView.settings.userAgentString },
                     referer = tab.currentUrl,
-                    contentLength = contentLength
+                    contentLength = contentLength,
+                    profile = tab.profileId,
+                    postBody = tab.lastPost?.takeIf { it.first == url }?.second,
+                    postContentType = tab.lastPost?.takeIf { it.first == url }?.let { "application/x-www-form-urlencoded" }
                 )
                 triggerDownload(pending)
             }
@@ -676,33 +746,219 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // ---------------- state save / restore ----------------
+    // ---------------- persistence, workspaces, profiles ----------------
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putInt("tabCount", tabs.size)
-        outState.putInt("activeTab", activeTabIndex)
-        tabs.forEachIndexed { i, tab ->
-            val b = Bundle()
-            tab.save(b)
-            outState.putBundle("tab_$i", b)
+    private val saveTabs = Runnable { persistNow() }
+    private val saver = Handler(Looper.getMainLooper())
+
+    private fun persist() {
+        saver.removeCallbacks(saveTabs)
+        saver.postDelayed(saveTabs, 800)
+        BackupManager.schedule(this)
+    }
+
+    private fun persistNow() {
+        saver.removeCallbacks(saveTabs)
+        // The tabs of a sign-in in progress are never saved.
+        if (tabs.isEmpty() || loginId != null) return
+        data.tabs.save(workspace ?: GUEST, Workspace(tabs.map { it.snapshot() }, activeTabIndex))
+        io.execute { data.history.flush() }
+    }
+
+    private fun destroyTabs() {
+        tabs.forEach { (it.webView.parent as? ViewGroup)?.removeView(it.webView); it.webView.destroy() }
+        tabs.clear()
+    }
+
+    private fun openWorkspace(id: String?) {
+        destroyTabs()
+        workspace = id
+        val saved = data.tabs.load(id ?: GUEST)
+        saved.tabs.forEach { s ->
+            val tab = BrowserTab(System.nanoTime(), this, AddressResolver.HOME_URL, profileId = id)
+            wireTab(tab)
+            tab.restore(s)
+            tabs.add(tab)
+        }
+        if (tabs.isEmpty()) newTab(AddressResolver.HOME_URL) else activeTabIndex = saved.active
+        val current = tabs.getOrNull(activeTabIndex)
+        addressText = if (current?.isHomePage != false) "" else current.currentUrl
+    }
+
+    private fun switchTo(id: String?) {
+        if (loginId != null) cancelLogin()
+        if (id == workspace) return
+        persistNow()
+        data.profiles.activate(id)
+        openWorkspace(id)
+        lastCheck = 0
+        tabs.getOrNull(activeTabIndex)?.let { checkSession(it, "https://accounts.google.com/") }
+        BackupManager.schedule(this)
+    }
+
+    private fun startLogin(existing: BrowserProfile?) {
+        if (!WebProfiles.supported) {
+            Toast.makeText(this, "Update Android System WebView from the Play Store to use profiles", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (loginId != null) cancelLogin()
+        persistNow()
+        beforeLogin = workspace
+        val id = existing?.id ?: "p_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        if (existing == null) data.profiles.doom(id)
+        destroyTabs()
+        loginId = id
+        workspace = id
+        newTab("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmyaccount.google.com%2F")
+    }
+
+    private fun cancelLogin() {
+        val id = loginId ?: return
+        destroyTabs()
+        loginId = null
+        if (data.profiles.get(id) == null) {
+            WebProfiles.wipe(id)
+        }
+        openWorkspace(beforeLogin)
+    }
+
+    /** Reads which Google accounts the tab's profile holds and enforces one account per profile. */
+    private fun checkSession(tab: BrowserTab, url: String) {
+        val id = tab.profileId ?: return
+        val host = Uri.parse(url).host.orEmpty()
+        if (!(host.endsWith(".google.com") || host == "google.com" || host.endsWith(".youtube.com"))) return
+        val signingIn = loginId == id
+        val now = System.currentTimeMillis()
+        if (checking) {
+            // The page that completes a sign-in may finish while an earlier check is running.
+            if (signingIn) recheck = url
+            return
+        }
+        if (!signingIn && now - lastCheck < 30_000) return
+        checking = true
+        lastCheck = now
+        val agent = tab.webView.settings.userAgentString
+        io.execute {
+            val accounts = GoogleSession.accounts(id, agent)
+            runOnUiThread {
+                checking = false
+                // A tab closed meanwhile (cancelled sign-in, workspace switch) no longer counts.
+                if (accounts != null && !isDestroyed && tabs.contains(tab)) {
+                    applyAccounts(id, accounts)
+                }
+                val next = recheck
+                recheck = null
+                if (next != null && loginId != null && !isDestroyed) tabs.getOrNull(activeTabIndex)?.let { checkSession(it, next) }
+            }
         }
     }
 
-    private fun restoreTabs(state: Bundle) {
-        val count = state.getInt("tabCount", 0)
-        for (i in 0 until count) {
-            state.getBundle("tab_$i")?.let { b ->
-                val tab = BrowserTab(System.nanoTime(), this, AddressResolver.HOME_URL)
-                tab.webView.stopLoading()
-                tab.restore(b)
-                wireTab(tab)
-                tabs.add(tab)
+    private fun applyAccounts(id: String, accounts: List<GoogleAccount>) {
+        val profile = data.profiles.get(id)
+        val live = accounts.filter { it.signedIn }
+        if (loginId == id) {
+            val account = live.firstOrNull() ?: return
+            val problem = when {
+                live.size > 1 -> "Only one Google account per profile. Try again with one account."
+                profile != null && !account.matches(profile) -> "Sign in with ${profile.email}, the account of this profile."
+                profile == null && data.profiles.holding(account) != null -> "${account.email} already has a profile."
+                else -> null
+            }
+            if (problem != null) {
+                WebProfiles.cookies(id)?.removeAllCookies(null)
+                Toast.makeText(this, problem, Toast.LENGTH_LONG).show()
+                cancelLogin()
+                return
+            }
+            if (profile == null) data.profiles.add(id, account)
+            else data.profiles.update(profile.copy(name = account.name, avatar = account.avatar, needsLogin = false))
+            loginId = null
+            data.profiles.activate(id)
+            // Signing in again keeps the profile's saved tabs; only a new profile keeps the sign-in tab.
+            if (profile == null) persistNow() else openWorkspace(id)
+            dataVersion++
+            Toast.makeText(this, "Profile ready: ${account.name} (${account.email})", Toast.LENGTH_LONG).show()
+            BackupManager.schedule(this, 3_000)
+            return
+        }
+        if (profile == null) return
+        when (val check = SessionCheck.of(profile, accounts)) {
+            is SessionCheck.Fine -> data.profiles.update(profile.copy(name = check.account.name, avatar = check.account.avatar, needsLogin = false))
+            SessionCheck.Expired -> data.profiles.update(profile.copy(needsLogin = true))
+            is SessionCheck.Intruder -> {
+                // Google cannot sign out a single account, so the whole session is dropped.
+                WebProfiles.cookies(id)?.removeAllCookies(null)
+                data.profiles.update(profile.copy(needsLogin = true))
+                Toast.makeText(this, "${check.others.first().email} was signed in to ${profile.email}'s profile, so the profile was signed out. Sign in again with ${profile.email}.", Toast.LENGTH_LONG).show()
+                tabs.getOrNull(activeTabIndex)?.reload()
             }
         }
-        activeTabIndex = state.getInt("activeTab", 0).coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+        dataVersion++
+    }
+
+    private fun deleteProfile(profile: BrowserProfile) {
+        if (workspace == profile.id) switchTo(null)
+        WebProfiles.wipe(profile.id)
+        data.profiles.remove(profile.id)
+        data.tabs.delete(profile.id)
+        dataVersion++
+        BackupManager.schedule(this, 3_000)
+    }
+
+    private fun openIntent(intent: Intent?) {
+        val url = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
+        intent.data = null
         val current = tabs.getOrNull(activeTabIndex)
-        addressText = if (current?.isHomePage == true) "" else (current?.currentUrl ?: "")
+        if (current?.isHomePage == true) current.load(url) else newTab(url)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openIntent(intent)
+    }
+
+    override fun onStop() {
+        persistNow()
+        WebProfiles.flush()
+        if (BackupManager.enabled(this)) BackupManager.backUpNow(this) {}
+        super.onStop()
+    }
+
+    @Composable
+    private fun Panels() {
+        dataVersion // redraw when stores change
+        when (panel) {
+            Panel.PROFILES -> ProfilesSheet(
+                profiles = data.profiles.all(),
+                active = workspace,
+                onEnter = { switchTo(it); panel = null },
+                onAdd = { panel = null; startLogin(null) },
+                onSignIn = { panel = null; startLogin(it) },
+                onDelete = { deleteProfile(it) },
+                onDismiss = { panel = null })
+            Panel.LIBRARY -> {
+                val tab = tabs.getOrNull(activeTabIndex)
+                LibrarySheet(
+                    data = data,
+                    version = dataVersion,
+                    currentUrl = tab?.takeIf { !it.isHomePage }?.currentUrl,
+                    currentTitle = tab?.title.orEmpty(),
+                    onChanged = { dataVersion++; BackupManager.schedule(this, 3_000) },
+                    onOpen = { tab?.load(it); panel = null },
+                    onDismiss = { panel = null })
+            }
+            Panel.BACKUP -> BackupSheet(
+                version = dataVersion,
+                onPickFolder = { folderPicker.launch(null) },
+                onPickRestore = { restorePicker.launch(arrayOf("*/*")) },
+                onChanged = { dataVersion++ },
+                onDismiss = { panel = null })
+            null -> {}
+        }
+        restoreFile?.let { file ->
+            RestoreDialog(file) { restoreFile = null }
+        }
     }
 
     // ---------------- UI ----------------
@@ -722,6 +978,14 @@ class MainActivity : ComponentActivity() {
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
+            dataVersion
+            ProfileBar(
+                profile = data.profiles.get(workspace),
+                signingIn = loginId != null,
+                onClick = { panel = Panel.PROFILES },
+                onSignIn = { data.profiles.get(workspace)?.let { startLogin(it) } },
+                onCancel = { cancelLogin() })
+
             // --- Top Navigation Bar: Google Material 3 Expressive floating pill bar ---
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,

@@ -50,6 +50,7 @@ fun TabsDrawerSheet(
     onToggleDesktopMode: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenKeepAlive: () -> Unit,
+    onOpenPanel: (Panel) -> Unit,
     onCloseDrawer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -318,6 +319,13 @@ fun TabsDrawerSheet(
                 modifier = Modifier.padding(vertical = s.xxs),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             )
+
+            // --- Profiles, library and backup ---
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { onOpenPanel(Panel.PROFILES) }) { Text("Profiles") }
+                TextButton(onClick = { onOpenPanel(Panel.LIBRARY) }) { Text("Bookmarks") }
+                TextButton(onClick = { onOpenPanel(Panel.BACKUP) }) { Text("Backup") }
+            }
 
             // --- Footer Utilities ---
             Row(
