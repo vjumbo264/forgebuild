@@ -146,3 +146,10 @@ G1 to G13 verified and released. Short final report: release link and APK size; 
 ## Addendum from Victor (2026-12-26)
 ### G14. New app icon
 The current icon looks very bad. Make a clean, better, premium icon: the normal icon and the tinted (themed/monochrome) icon, so both work properly. Recorded as one of the fixes.
+
+### G15. Files saved as .bin (reported 2026-12-26)
+An image download was saved as `.bin` with a random long name. Downloads must get a sensible name and the right extension.
+**Done when:** data:, blob:, generic-MIME and extensionless URL cases have regression tests.
+
+### G16. Force dark on unsupported websites (requested 2026-12-26)
+A Settings toggle that forces a dark theme on websites without one.
