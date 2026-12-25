@@ -14,7 +14,12 @@ run() {
 run write
 run verify
 run backup
+adb exec-out run-as $PKG cat files/test.evbk > /tmp/test.evbk
 adb shell pm clear $PKG
+adb push /tmp/test.evbk /data/local/tmp/test.evbk
+adb shell chmod 644 /data/local/tmp/test.evbk
+adb shell run-as $PKG mkdir -p files
+adb shell run-as $PKG cp /data/local/tmp/test.evbk files/test.evbk
 run restore
 run verify
 # Smoke test: the app starts, opens a link, survives a force stop and starts again.

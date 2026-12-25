@@ -25,8 +25,8 @@ class DeviceTest {
     private val site = "https://example.com/"
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context: Context get() = instrumentation.targetContext
-    /** Outside app data, so it survives "pm clear". */
-    private val backupFile get() = File(context.externalMediaDirs.first(), "test.evbk")
+    /** Copied off the device by the script, because "pm clear" deletes it. */
+    private val backupFile get() = File(context.filesDir, "test.evbk")
 
     private fun <T> onMain(block: () -> T): T {
         var result: T? = null

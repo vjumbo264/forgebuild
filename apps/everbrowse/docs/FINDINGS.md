@@ -17,3 +17,5 @@
 ## 2026-12-25 session 2
 - REQUIREMENT (Victor): profiles are labelled with Google account name + Gmail address everywhere (see BUILD_PROMPT addendum).
 - Resuming from commit 8aaa6ea: core engine, stores, backup format done. Remaining: Android wiring, UI, tests workflow, release.
+- CI logs are not downloadable from the sandbox (blob host blocked); tools/annotate.sh publishes failures as annotations.
+- Emulator API 35 (run 51839492298): multi-profile supported, separate cookies per profile survive a process restart; snapshot+encrypt of app_webview works.
