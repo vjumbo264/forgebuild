@@ -884,7 +884,7 @@
   "target_release": "everbrowse-v16",
   "profiles_downloads_backup": {
     "status": "in_progress",
-    "current_phase": "F0/F1",
+    "current_phase": "Android integration",
     "queue": [
       {
         "id": "F0",
@@ -931,11 +931,14 @@
     ],
     "completed": [],
     "next_steps": [
-      "Write core/download engine + JVM tests"
+      "Wire engine, profiles, tabs, backup into the app",
+      "everbrowse-tests.yml",
+      "release"
     ],
     "decisions": [
       "Operator override: never stop to wait for Victor; record unverified items.",
-      "No separate F0 proof release; emulator instrumented test is the proof."
+      "No separate F0 proof release; emulator instrumented test is the proof.",
+      "Profile label = Google account name + Gmail address everywhere (Victor, 2026-12-25)."
     ],
     "known_issues": [],
     "release_tag": null,

@@ -127,3 +127,9 @@ F0 to F6 verified, BUILD_STATE.json complete, release published. Final report, s
 ---
 ## Operator override (2026-12-25, sent with the brief)
 Finish the whole queue without pausing or asking questions; Victor will not test or answer. Where the brief says "stop and report" (F0), continue instead, test by unit tests and GitHub Actions, and record what only Victor can verify.
+
+## Addendum from Victor (2026-12-25): profile naming (permanent requirement)
+Every profile is named after the Google account attached to it. Wherever a profile appears (list, active
+indicator, delete dialog), show the account name AND the Gmail address, so the address in use is always
+visible. Keep this in all future changes. Victor is also not available to test or answer questions: finish
+without stopping and record decisions.

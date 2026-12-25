@@ -13,3 +13,7 @@
 - DECISION: no FileChannel for writes: interrupting one writer thread closes the channel for all. Use RandomAccessFile under the task lock.
 - Bug found by test: without range support each retry reset the failure counter on first byte, so a always-truncating server was retried forever. Counter now resets only when ranges work.
 - 22 tests pass 5 times in a row.
+
+## 2026-12-25 session 2
+- REQUIREMENT (Victor): profiles are labelled with Google account name + Gmail address everywhere (see BUILD_PROMPT addendum).
+- Resuming from commit 8aaa6ea: core engine, stores, backup format done. Remaining: Android wiring, UI, tests workflow, release.
