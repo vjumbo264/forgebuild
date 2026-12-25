@@ -46,3 +46,8 @@
 - G2 root cause: BrowserTab.goBack() loaded Home whenever canGoBack() was false, so link-opened tabs never returned to their opener; redirect hops were never skipped.
 - G5 root cause: updateThemeMode() was never called and algorithmic darkening was never allowed; the activity theme was fixed Light, so sites always saw prefers-color-scheme: light.
 - Added by Victor: G15 (.bin names) and G16 (force-dark toggle). Intent: implement with G1/G2/G5, verify on wip-everbrowse.
+
+## 2026-12-26 more reports (G17, G18)
+- CI run 51866709389 failed: a KDoc containing "image/*" opens a nested Kotlin comment; an inner class cannot be subclassed as tab.TrackingClient. Fixed.
+- G17 cause: openWorkspace() destroyed every WebView. DECISION: keep the other workspaces' tabs alive in memory; disk restore only after process death.
+- G18 cause: address field had no URI keyboard type.

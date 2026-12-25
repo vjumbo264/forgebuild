@@ -153,3 +153,9 @@ An image download was saved as `.bin` with a random long name. Downloads must ge
 
 ### G16. Force dark on unsupported websites (requested 2026-12-26)
 A Settings toggle that forces a dark theme on websites without one.
+
+### G17. No reload on profile switch (2026-12-26)
+Switching profiles must not refresh or close websites; each profile's tabs stay loaded.
+
+### G18. Address bar keyboard (2026-12-26)
+Typing in the address bar must give the keyboard's URL mode, as in Chrome.

@@ -1056,6 +1056,18 @@
         "title": "Settings toggle: force dark theme on websites that have none",
         "status": "in_progress",
         "notes": "Requested by Victor 2026-12-26. Global switch; per-site opt-out stays."
+      },
+      {
+        "id": "G17",
+        "title": "Switching profiles must not reload or close websites",
+        "status": "in_progress",
+        "notes": "Victor 2026-12-26. Cause: openWorkspace destroyed all WebViews."
+      },
+      {
+        "id": "G18",
+        "title": "Address bar uses the URL keyboard (.com on long-press period)",
+        "status": "in_progress",
+        "notes": "Victor 2026-12-26. Cause: no KeyboardType.Uri."
       }
     ],
     "completed": [],
