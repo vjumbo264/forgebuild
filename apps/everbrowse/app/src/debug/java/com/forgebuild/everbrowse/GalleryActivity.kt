@@ -22,6 +22,10 @@ class GalleryActivity : ComponentActivity() {
             }
         val records = when (screen) {
             "empty" -> emptyList()
+            "detail" -> listOf(record(1, "ubuntu-desktop-amd64.iso", DownloadStatus.DOWNLOADING, 146_800_640) {
+                    speed = 3_145_728
+                    parts = List(8) { Part(it / 8f, 1 / 8f, 0.2f + 0.02f * it) }
+                })
             "done" -> listOf(
                 record(1, "holiday-photo.jpg", DownloadStatus.COMPLETED, 524_288_000),
                 record(2, "a-very-long-report-name-for-the-annual-general-meeting.pdf", DownloadStatus.COMPLETED, 524_288_000),
@@ -46,6 +50,13 @@ class GalleryActivity : ComponentActivity() {
                         BrowserProfile("b", "2", "work.account@example.com", "Work", "", lastUsed = now - 3 * 86_400_000L),
                         BrowserProfile("c", "3", "old@example.com", "Old account", "", needsLogin = true)),
                     "a", { 2 }, {}, {}, {}, {}, {})
+                else if (screen == "restore") RestoreDialog(android.net.Uri.EMPTY) {}
+                else if (screen == "attach") androidx.compose.material3.AlertDialog(
+                    onDismissRequest = {},
+                    title = { androidx.compose.material3.Text("Use this link for the old download?") },
+                    text = { androidx.compose.material3.Text("Old: report.pdf\nNew: report (1).pdf\nThe data is checked before anything is reused.") },
+                    confirmButton = { androidx.compose.material3.TextButton(onClick = {}) { androidx.compose.material3.Text("Use it") } },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = {}) { androidx.compose.material3.Text("Cancel") } })
                 else DownloadsScreen(records, {}, {})
             }
         }
