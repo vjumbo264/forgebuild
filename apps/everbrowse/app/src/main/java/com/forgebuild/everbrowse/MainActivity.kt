@@ -12,6 +12,7 @@ import com.forgebuild.everbrowse.app.originOf
 import com.forgebuild.everbrowse.core.SitePerms
 import com.forgebuild.everbrowse.core.Adblock
 import com.forgebuild.everbrowse.core.hostOf
+import com.forgebuild.everbrowse.core.download.Plan
 import android.Manifest
 import com.forgebuild.everbrowse.app.BackupManager
 import com.forgebuild.everbrowse.app.GoogleSession
@@ -155,6 +156,10 @@ class MainActivity : ComponentActivity() {
     private var editing by mutableStateOf(false)
     private var draft by mutableStateOf(TextFieldValue(""))
     private var themeChoice by mutableStateOf(ThemeChoice.SYSTEM)
+    private var promptFor by mutableStateOf<DownloadCoordinator.PendingDownload?>(null)
+    /** A link captured while refreshing an old download whose name differs. */
+    private var attachTo by mutableStateOf<Pair<DownloadRecord, DownloadCoordinator.PendingDownload>?>(null)
+    private var startedName by mutableStateOf<String?>(null)
     private class Ask(val origin: String, val kind: SitePerms.Kind, val answer: (Boolean) -> Unit)
     private var asking by mutableStateOf<Ask?>(null)
 
@@ -405,6 +410,13 @@ class MainActivity : ComponentActivity() {
                                 onlineSuggestions = dataVersion.let { data.settings.onlineSuggestions },
                                 onOnlineSuggestions = { data.settings.onlineSuggestions = it; dataVersion++ },
                                 onHistory = { panel = Panel.LIBRARY },
+                                downloadPrompt = dataVersion.let { data.settings.downloadPrompt },
+                                onDownloadPrompt = { data.settings.downloadPrompt = it; dataVersion++; BackupManager.schedule(this@MainActivity) },
+                                downloadFolder = dataVersion.let { data.settings.downloadFolder },
+                                onDownloadFolder = {
+                                    data.settings.downloadFolder = com.forgebuild.everbrowse.core.download.Plan.folderName(it)
+                                    dataVersion++; BackupManager.schedule(this@MainActivity)
+                                },
                                 adblock = dataVersion.let { data.settings.adblock },
                                 onAdblock = { on ->
                                     data.settings.adblock = on; dataVersion++
@@ -447,20 +459,44 @@ class MainActivity : ComponentActivity() {
                             OnboardingDialog()
                         }
                         if (showDownloadsSheet) {
-                            DownloadManagerSheet(
-                                onDismiss = { showDownloadsSheet = false },
-                                onRetryDownload = { record ->
-                                    if (record.needsLink && !record.referer.isNullOrBlank()) {
-                                        // Open the source page; the next download captured there replaces the link.
-                                        DownloadCoordinator.refreshing = record.id
-                                        showDownloadsSheet = false
-                                        newTab(record.referer!!)
-                                        Toast.makeText(this@MainActivity, "Start the download again on this page to refresh the link", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        DownloadCoordinator.retryDownload(this@MainActivity, record)
-                                    }
-                                }
-                            )
+                            DownloadsScreen(
+                                records = DownloadCoordinator.downloads,
+                                onRefreshFromBrowser = { record ->
+                                    // Open the source page; the next download captured there replaces the link.
+                                    DownloadCoordinator.refreshing = record.id
+                                    showDownloadsSheet = false
+                                    newTab(record.referer!!)
+                                    Toast.makeText(this@MainActivity, "Start the download again on this page to refresh the link", Toast.LENGTH_LONG).show()
+                                },
+                                onClose = { showDownloadsSheet = false })
+                        }
+                        startedName?.let { name ->
+                            LaunchedEffect(name) { kotlinx.coroutines.delay(5000); startedName = null }
+                            if (!showDownloadsSheet) androidx.compose.foundation.layout.Box(
+                                Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                                StartedBar(name, { startedName = null; showSettings = false; showDownloadsSheet = true })
+                            }
+                        }
+                        promptFor?.let { pending ->
+                            DownloadPrompt(
+                                pending,
+                                onStart = { p, later -> promptFor = null; startNow(p, later) },
+                                onRefreshOld = { id -> promptFor = null; attach(id, pending) },
+                                onOverwrite = { ids, p ->
+                                    promptFor = null
+                                    DownloadCoordinator.downloads.filter { it.id in ids }
+                                        .forEach { DownloadCoordinator.removeDownload(this@MainActivity, it, true) }
+                                    startNow(p, false)
+                                },
+                                onCancel = { promptFor = null })
+                        }
+                        attachTo?.let { (old, pending) ->
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { attachTo = null },
+                                title = { Text("Use this link for the old download?") },
+                                text = { Text("Old: ${old.fileName}\nNew: ${pending.suggestedName}\nThe data is checked before anything is reused.") },
+                                confirmButton = { androidx.compose.material3.TextButton(onClick = { attachTo = null; attach(old.id, pending) }) { Text("Use it") } },
+                                dismissButton = { androidx.compose.material3.TextButton(onClick = { attachTo = null }) { Text("Cancel") } })
                         }
 
                         contextMenuTarget?.let { target ->
@@ -841,13 +877,13 @@ class MainActivity : ComponentActivity() {
             } else {
                 io.execute {
                     val saved = runCatching {
-                        val target = FileNames.unique(DownloadCoordinator.getDownloadDirectory(this), FileNames.sanitize(name))
+                        val target = FileNames.unique(DownloadCoordinator.directoryFor(this, FileNames.sanitize(name), mime).apply { mkdirs() }, FileNames.sanitize(name))
                         file.copyTo(target)
                         file.delete()
                         DownloadCoordinator.named(target)
                     }
                     runOnUiThread {
-                        saved.onSuccess { DownloadCoordinator.addFinished(it, mime); showDownloadsSheet = true }
+                        saved.onSuccess { DownloadCoordinator.addFinished(it, mime); startedName = it.name }
                             .onFailure { Toast.makeText(this, "Download failed: ${it.message}", Toast.LENGTH_LONG).show() }
                     }
                 }
@@ -981,15 +1017,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun executeDownload(pending: DownloadCoordinator.PendingDownload) {
-        Toast.makeText(this, "Starting download: ${pending.suggestedName}…", Toast.LENGTH_SHORT).show()
-        showDownloadsSheet = true
-        DownloadCoordinator.startDownload(this, pending) { ok, result ->
-            if (ok) {
-                Toast.makeText(this@MainActivity, "Saved to Downloads: $result", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(this@MainActivity, "Download failed: $result", Toast.LENGTH_LONG).show()
-            }
+        val old = DownloadCoordinator.refreshing?.let { id -> DownloadCoordinator.downloads.firstOrNull { it.id == id } }
+        val web = pending.url.startsWith("http")
+        if (old != null && web) {
+            DownloadCoordinator.refreshing = null
+            if (old.fileName == FileNames.sanitize(pending.suggestedName)) attach(old.id, pending)
+            else attachTo = old to pending
+            return
         }
+        val name = FileNames.sanitize(pending.suggestedName)
+        val directory = DownloadCoordinator.directoryFor(this, name, pending.mimeType)
+        val duplicate = Plan.duplicates(DownloadCoordinator.tasks(this), pending.url, name, directory).isNotEmpty() ||
+            java.io.File(directory, name).exists()
+        if (web && (data.settings.downloadPrompt || duplicate)) promptFor = pending else startNow(pending, false)
+    }
+
+    private fun attach(id: String, pending: DownloadCoordinator.PendingDownload) {
+        DownloadCoordinator.attach(this, id, pending)
+        startedName = pending.suggestedName
+    }
+
+    private fun startNow(pending: DownloadCoordinator.PendingDownload, later: Boolean) {
+        startedName = pending.suggestedName
+        DownloadCoordinator.startDownload(this, pending, { ok, result ->
+            if (!ok) Toast.makeText(this@MainActivity, "Download failed: $result", Toast.LENGTH_LONG).show()
+        }, later)
     }
 
     // ---------------- persistence, workspaces, profiles ----------------
@@ -1172,6 +1224,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openIntent(intent: Intent?) {
+        if (intent?.data?.scheme == "ebdownloads") {
+            intent.data = null
+            showSettings = false
+            panel = null
+            showDownloadsSheet = true
+            return
+        }
         val url = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
         intent.data = null
         val current = tabs.getOrNull(activeTabIndex)

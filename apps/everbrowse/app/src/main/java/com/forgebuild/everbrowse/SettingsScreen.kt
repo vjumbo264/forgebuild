@@ -25,6 +25,10 @@ fun SettingsScreen(
     onlineSuggestions: Boolean,
     onOnlineSuggestions: (Boolean) -> Unit,
     onHistory: () -> Unit,
+    downloadPrompt: Boolean,
+    onDownloadPrompt: (Boolean) -> Unit,
+    downloadFolder: String,
+    onDownloadFolder: (String) -> Unit,
     adblock: Boolean,
     onAdblock: (Boolean) -> Unit,
     scale: Int,
@@ -71,6 +75,15 @@ fun SettingsScreen(
                 headlineContent = { Text("Search suggestions") },
                 supportingContent = { Text("Sends what you type to Google, never web addresses") },
                 trailingContent = { Switch(checked = onlineSuggestions, onCheckedChange = onOnlineSuggestions) })
+            Section("Downloads")
+            ListItem(
+                headlineContent = { Text("Ask before downloading") },
+                supportingContent = { Text("Name, size and place, with Start or Download later") },
+                trailingContent = { Switch(checked = downloadPrompt, onCheckedChange = onDownloadPrompt) })
+            var folder by remember(downloadFolder) { mutableStateOf(downloadFolder) }
+            OutlinedTextField(folder, { folder = it }, label = { Text("Folder inside Download") }, singleLine = true,
+                modifier = Modifier.padding(horizontal = 16.dp),
+                trailingIcon = { TextButton(onClick = { onDownloadFolder(folder) }) { Text("Save") } })
             Section("Your data")
             Entry("History", "Search, remove or clear", onHistory)
             Entry("Backup and restore", "Encrypted backup to a folder you choose", onBackup)

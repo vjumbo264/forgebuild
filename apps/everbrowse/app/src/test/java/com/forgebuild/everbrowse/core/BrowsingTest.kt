@@ -12,7 +12,7 @@ import org.junit.Test
 class BrowsingTest {
     private val day = 86_400_000L
     private val now = 1_800_000_000_000L
-    private fun temp() = File.createTempFile("eb", ".json").apply { delete() }
+    private fun temp() = File.createTempFile("ebtest", ".json").apply { delete() }
     private fun visit(url: String, ago: Int = 0) = Visit(url, url, now - ago * day)
 
     @Test fun sitesRankPinAndRemove() {

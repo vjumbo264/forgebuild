@@ -48,12 +48,13 @@ class DownloadEngine(
 
     fun get(id: String): DownloadTask? = synchronized(lock) { tasks[id]?.snapshot() }
 
-    fun add(request: DownloadRequest, directory: File): String {
+    fun add(request: DownloadRequest, directory: File, paused: Boolean = false): String {
         val task = DownloadTask(
             UUID.randomUUID().toString(), request.url, FileNames.sanitize(request.fileName), request.mimeType,
             request.userAgent, request.referer, request.profile, request.postBody, request.postContentType,
             directory.absolutePath, System.currentTimeMillis(),
         )
+        if (paused) task.state = DownloadState.PAUSED
         synchronized(lock) { tasks[task.id] = task; save(task) }
         publish(task)
         schedule()
@@ -82,13 +83,39 @@ class DownloadEngine(
         val task = synchronized(lock) {
             val t = tasks[id] ?: return
             if (t.state != DownloadState.PAUSED && t.state != DownloadState.FAILED && t.state != DownloadState.NEEDS_LINK) return
-            t.state = DownloadState.QUEUED
-            t.error = null
+            // A server without ranges cannot continue: keep what is there until the user chooses to restart.
+            if (!t.acceptsRanges && t.downloaded > 0) {
+                t.state = DownloadState.FAILED
+                t.error = CANNOT_RESUME
+            } else {
+                t.state = DownloadState.QUEUED
+                t.error = null
+            }
             save(t)
             t
         }
         publish(task)
         schedule()
+    }
+
+    /** Throws away the partial data, at the user's request, and starts again from the beginning. */
+    fun restart(id: String) {
+        pause(id)
+        val old = synchronized(lock) { previous[id] }
+        old?.join(5_000)
+        synchronized(lock) {
+            val t = tasks[id] ?: return
+            if (t.state == DownloadState.COMPLETED) return
+            File(t.directory, t.partName).delete()
+            t.segments = mutableListOf()
+            t.total = -1
+            t.etag = null
+            t.lastModified = null
+            t.acceptsRanges = false
+            t.state = DownloadState.PAUSED
+            save(t)
+        }
+        resume(id)
     }
 
     /** Attaches a new link to an existing partial file. The data is checked against it before reuse. */
@@ -205,6 +232,7 @@ class DownloadEngine(
 
         private fun control() {
             var restarts = 0
+            val hadData = synchronized(lock) { task.downloaded > 0 }
             try {
                 predecessor?.join()
                 while (!stopped) {
@@ -212,6 +240,9 @@ class DownloadEngine(
                         attempt()
                         return
                     } catch (e: Changed) {
+                        if (hadData && restarts == 0) {
+                            throw Fatal("The file on the server is different (${e.message}). Restart to download it from the beginning.")
+                        }
                         if (++restarts > 3) throw Fatal("The file keeps changing on the server")
                         discardProgress()
                     }
@@ -715,10 +746,11 @@ class DownloadEngine(
         }
     }
 
-    private companion object {
-        val ACTIVE = setOf(DownloadState.CONNECTING, DownloadState.DOWNLOADING, DownloadState.WAITING_NETWORK)
-        val REDIRECTS = setOf(301, 302, 303, 307, 308)
-        val BINARY = setOf("apk", "zip", "rar", "7z", "tar", "gz", "iso", "bin", "pdf", "mp4", "mkv", "mp3", "exe", "dmg")
-        val FINAL_NAMES = Any()
+    companion object {
+        const val CANNOT_RESUME = "This server cannot resume. Restart to download from the beginning."
+        private val ACTIVE = setOf(DownloadState.CONNECTING, DownloadState.DOWNLOADING, DownloadState.WAITING_NETWORK)
+        private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+        private val BINARY = setOf("apk", "zip", "rar", "7z", "tar", "gz", "iso", "bin", "pdf", "mp4", "mkv", "mp3", "exe", "dmg")
+        private val FINAL_NAMES = Any()
     }
 }

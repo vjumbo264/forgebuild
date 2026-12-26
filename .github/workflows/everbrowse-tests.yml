@@ -31,6 +31,8 @@ jobs:
         run: ls -l app/build/outputs/apk/release || true
   device:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -56,3 +58,15 @@ jobs:
         run: grep -E 'NOTE|verified|device tests passed|^Error' /tmp/device.log | cut -c1-1500 | while read -r l; do echo "::notice::$l"; done
       - if: failure()
         run: bash tools/annotate.sh /tmp/device.log /tmp/build.log
+      - name: Publish screenshots to their own branch
+        if: always()
+        working-directory: /tmp
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          ls shots/*.png 2>/dev/null || exit 0
+          cd shots
+          git init -q && git checkout -q -b everbrowse-screens
+          git add *.png
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "screenshots ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}" everbrowse-screens

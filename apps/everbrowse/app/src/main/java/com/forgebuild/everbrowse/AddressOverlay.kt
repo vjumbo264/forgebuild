@@ -55,7 +55,7 @@ fun AddressOverlay(
                     headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 Row(Modifier.padding(horizontal = 8.dp)) {
-                    TextButton(onClick = { onFill(url) }) { Text("\u270E Edit address") }
+                    IconButton(onClick = { onFill(url) }) { Icon(Glyphs.Edit, "Edit address") }
                     TextButton(onClick = {
                         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", url))
                     }) { Text("Copy link") }

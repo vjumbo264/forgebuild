@@ -94,8 +94,10 @@ adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
 restart()
 adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "http://10.0.2.2:8000/evtest.bin", "-n", PKG + "/.MainActivity")
 want = hashlib.sha256(data).hexdigest()
+tap("Start")
+wait("Details")
 for _ in range(60):
-    if adb("shell", "sha256sum", "/sdcard/Download/evtest.bin").startswith(want):
+    if adb("shell", "sha256sum", "/sdcard/Download/EverBrowse/Other/evtest.bin").startswith(want):
         print("download verified")
         break
     time.sleep(2)
@@ -112,7 +114,7 @@ adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "htt
 blob = hashlib.sha256(bytes(i % 251 for i in range(3000000))).hexdigest()
 for _ in range(45):
     # WebView may not pass the download attribute through, so match by content.
-    if blob in adb("shell", "sha256sum /sdcard/Download/*"):
+    if blob in adb("shell", "find /sdcard/Download -type f -exec sha256sum {} +"):
         print("blob download verified")
         break
     time.sleep(2)
@@ -167,7 +169,7 @@ if "inputType=0x11" not in ime:
 passed("URL keyboard on the address bar")
 wait("Copy link")
 wait("Share")
-tap("\u270e Edit address")
+tap("Edit address")
 wait("http://10.0.2.2:8000/live.html")
 # Fast typing over the filled link must not lose characters.
 adb("shell", "input", "text", "zzquickzz")
@@ -208,7 +210,7 @@ adb("shell", "input", "keyevent", "KEYCODE_BACK")
 page("data.html", """<script>setTimeout(function(){var a=document.createElement('a');a.href='data:text/plain,evdata';a.download='evdata.txt';document.documentElement.appendChild(a);a.click()},1500)</script>data""")
 view("data.html")
 for _ in range(20):
-    if "evdata" in adb("shell", "cat /sdcard/Download/* 2>/dev/null | grep -a -o evdata | head -1"):
+    if "evdata" in adb("shell", "find /sdcard/Download -type f -name '*.txt' -exec cat {} +"):
         break
     time.sleep(2)
 else:
@@ -392,3 +394,47 @@ passed("home site pin and remove")
 if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
     sys.exit("Error: app crashed")
 
+
+# Downloads: duplicate gets a numbered name; deleting always asks, and can keep or remove the file.
+def files():
+    return adb("shell", "find /sdcard/Download/EverBrowse/Other -type f")
+view("evtest.bin")
+wait("Add with a numbered name")
+tap("Add with a numbered name")
+for _ in range(60):
+    if adb("shell", "sha256sum '/sdcard/Download/EverBrowse/Other/evtest (2).bin'").startswith(want):
+        break
+    time.sleep(2)
+else:
+    sys.exit("Error: numbered duplicate missing: " + files())
+passed("duplicate saved with a numbered name")
+restart()
+tap("Menu and tabs")
+tap("Downloads")
+x, y = wait("evtest (2).bin")
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
+wait("1 selected")
+tap("Select all")
+tap("Delete")
+wait("Also delete the file")
+tap("Keep")
+if "evtest (2).bin" not in files():
+    sys.exit("Error: file lost without confirmation")
+tap("Delete")
+tap("Also delete the file")
+time.sleep(3)
+if "evtest" in files():
+    sys.exit("Error: files not deleted: " + files())
+wait("No downloads yet")
+passed("multi-select and confirmed delete")
+
+# Screenshots of every state in both themes.
+os.makedirs("/tmp/shots", exist_ok=True)
+for name in ("active", "done", "empty", "profiles"):
+    for theme, dark in (("light", "false"), ("dark", "true")):
+        adb("shell", "am", "force-stop", PKG)
+        adb("shell", "am", "start", "-W", "-n", PKG + "/.GalleryActivity", "--es", "screen", name, "--ez", "dark", dark)
+        time.sleep(5)
+        with open("/tmp/shots/%s-%s.png" % (name, theme), "wb") as out:
+            out.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+passed("screenshots taken")

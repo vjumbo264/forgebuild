@@ -161,6 +161,10 @@ class DownloadEngineTest {
         e.pause(id)
         s.data = bytes(900_000, 99); s.etag = "\"v2\""; s.chunkDelayMillis = 0
         e.resume(id)
+        // The user is told and keeps the partial data until choosing to restart.
+        assertEquals(DownloadState.FAILED, e.finish(id).state)
+        assertTrue(e.get(id)!!.downloaded > 0)
+        e.restart(id)
         assertContent(e.finish(id), s.data)
     }
 
@@ -172,6 +176,10 @@ class DownloadEngineTest {
         e.pause(id)
         s.data = bytes(1_000_000, 42); s.chunkDelayMillis = 0
         e.resume(id)
+        // The user is told and keeps the partial data until choosing to restart.
+        assertEquals(DownloadState.FAILED, e.finish(id).state)
+        assertTrue(e.get(id)!!.downloaded > 0)
+        e.restart(id)
         assertContent(e.finish(id), s.data)
     }
 
@@ -250,8 +258,36 @@ class DownloadEngineTest {
         s.etag = "\"v1\""
         s.chunkDelayMillis = 0
         e.resume(id)
+        assertEquals(DownloadState.FAILED, e.finish(id).state)
+        assertTrue(e.get(id)!!.downloaded > 0)
+        e.restart(id)
         assertContent(e.finish(id), s.data)
         assertTrue(s.requests.size < 60)
+    }
+
+    @Test fun serverWithoutResumeKeepsDataUntilRestart() {
+        val s = server(600_000).apply { ranges = false; chunkDelayMillis = 8 }
+        val e = engine()
+        val id = e.add(request(s.url()), out)
+        await { e.get(id)!!.downloaded > 50_000 }
+        e.pause(id)
+        e.resume(id)
+        assertEquals(DownloadState.FAILED, e.get(id)!!.state)
+        assertEquals(DownloadEngine.CANNOT_RESUME, e.get(id)!!.error)
+        assertTrue(e.get(id)!!.downloaded > 0)
+        s.chunkDelayMillis = 0
+        e.restart(id)
+        assertContent(e.finish(id), s.data)
+    }
+
+    @Test fun downloadLaterWaitsForResume() {
+        val s = server(200_000)
+        val e = engine()
+        val id = e.add(request(s.url()), out, paused = true)
+        assertEquals(DownloadState.PAUSED, e.get(id)!!.state)
+        assertTrue(s.requests.isEmpty())
+        e.resume(id)
+        assertContent(e.finish(id), s.data)
     }
 
     @Test fun expiredLinkCanBeRefreshed() {

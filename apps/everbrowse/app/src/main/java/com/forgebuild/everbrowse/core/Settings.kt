@@ -23,6 +23,14 @@ class Settings(private val file: File) {
         @Synchronized get() = values.bool("darkenUnsupported", true)
         @Synchronized set(v) { values["darkenUnsupported"] = v; save() }
 
+    var downloadFolder: String
+        @Synchronized get() = values.str("downloadFolder").ifEmpty { "EverBrowse" }
+        @Synchronized set(v) { values["downloadFolder"] = v; save() }
+
+    var downloadPrompt: Boolean
+        @Synchronized get() = values.bool("downloadPrompt", true)
+        @Synchronized set(v) { values["downloadPrompt"] = v; save() }
+
     var adblock: Boolean
         @Synchronized get() = values.bool("adblock", true)
         @Synchronized set(v) { values["adblock"] = v; save() }

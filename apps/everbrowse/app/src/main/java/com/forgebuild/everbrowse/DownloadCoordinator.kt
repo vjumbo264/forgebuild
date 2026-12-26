@@ -24,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import com.forgebuild.everbrowse.app.WebProfiles
+import com.forgebuild.everbrowse.core.download.Category
+import com.forgebuild.everbrowse.core.download.Plan
 import com.forgebuild.everbrowse.core.download.CookieSource
 import com.forgebuild.everbrowse.core.download.DownloadEngine
 import com.forgebuild.everbrowse.core.download.DownloadRequest
@@ -36,6 +38,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.URLDecoder
 import java.util.UUID
+
+/** One connection's share of the file, all as fractions of the whole. */
+data class Part(val start: Float, val length: Float, val fill: Float)
 
 enum class DownloadStatus { PENDING, DOWNLOADING, PAUSED, COMPLETED, FAILED, CANCELLED }
 
@@ -61,6 +66,8 @@ class DownloadRecord(
     var waitingNetwork by mutableStateOf(false)
     var needsLink by mutableStateOf(false)
     var referer: String? = null
+    var parts by mutableStateOf<List<Part>>(emptyList())
+    val category get() = Category.of(fileName, mimeType)
 
     val progress: Float
         get() = when {
@@ -81,7 +88,6 @@ class DownloadRecord(
                 append(" • ").append(if (left >= 3600) "${left / 3600} h ${left % 3600 / 60} min" else if (left >= 60) "${left / 60} min" else "$left s").append(" left")
             }
         }
-        if (segments.size > 1) append("\nSegments: ").append(segments.joinToString(" ") { "${(it * 100).toInt()}%" })
     }
 }
 
@@ -188,6 +194,10 @@ object DownloadCoordinator {
         record.errorMessage = task.error
         record.waitingNetwork = task.state == DownloadState.WAITING_NETWORK
         record.needsLink = task.state == DownloadState.NEEDS_LINK
+        record.parts = if (task.total <= 0) emptyList() else task.segments.filter { it.end > it.start }.map {
+            Part(it.start.toFloat() / task.total, (it.end - it.start).toFloat() / task.total,
+                (it.done.toFloat() / (it.end - it.start)).coerceIn(0f, 1f))
+        }
         record.segments = task.segments.filter { it.end > it.start }.map { (it.done.toFloat() / (it.end - it.start)).coerceIn(0f, 1f) }
         record.status = when (task.state) {
             DownloadState.QUEUED -> DownloadStatus.PENDING
@@ -230,7 +240,9 @@ object DownloadCoordinator {
 
     private fun notify(record: DownloadRecord) {
         val nm = app.getSystemService(NotificationManager::class.java)
-        val open = PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(app, 1, Intent(app, MainActivity::class.java).setData(Uri.parse("ebdownloads:"))
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_everbrowse)
             .setContentTitle(record.fileName)
@@ -256,15 +268,30 @@ object DownloadCoordinator {
         runCatching { nm.notify(record.id.hashCode(), b.build()) }
     }
 
-    fun startDownload(context: Context, pending: PendingDownload, onComplete: ((Boolean, String) -> Unit)? = null) {
+    private fun settings(context: Context) =
+        com.forgebuild.everbrowse.core.Settings(File(context.filesDir, "browser/settings.json"))
+
+    fun directoryFor(context: Context, name: String, mime: String?): File =
+        Plan.directory(getDownloadDirectory(context), settings(context).downloadFolder, name, mime)
+
+    fun tasks(context: Context) = run { init(context); engine!!.all() }
+
+    fun attach(context: Context, id: String, pending: PendingDownload) {
+        init(context)
+        engine?.refreshLink(id, pending.url, pending.userAgent, pending.referer)
+    }
+
+    fun restart(context: Context, id: String) { init(context); Thread { engine?.restart(id) }.start() }
+
+    fun editLink(context: Context, record: DownloadRecord, url: String) {
+        init(context)
+        engine?.refreshLink(record.id, url.trim(), null, null)
+    }
+
+    fun startDownload(context: Context, pending: PendingDownload, onComplete: ((Boolean, String) -> Unit)? = null,
+                      paused: Boolean = false) {
         init(context)
         val engine = engine!!
-        val replace = refreshing
-        if (replace != null && pending.url.startsWith("http")) {
-            refreshing = null
-            engine.refreshLink(replace, pending.url, pending.userAgent, pending.referer)
-            return
-        }
         val name = FileNames.sanitize(pending.suggestedName)
         if (pending.url.startsWith("data:")) {
             saveDirect(name, pending.mimeType, onComplete) { out ->
@@ -277,17 +304,18 @@ object DownloadCoordinator {
             }
             return
         }
+        val directory = directoryFor(app, name, pending.mimeType).apply { mkdirs() }
         val id = engine.add(
-            DownloadRequest(pending.url, name, pending.mimeType, pending.userAgent, pending.referer,
-                pending.profile, pending.postBody, pending.postContentType),
-            getDownloadDirectory(app))
+            DownloadRequest(pending.url, Plan.numbered(name, directory, engine.all()), pending.mimeType, pending.userAgent,
+                pending.referer, pending.profile, pending.postBody, pending.postContentType),
+            directory, paused)
         if (onComplete != null) callbacks[id] = onComplete
     }
 
     private fun saveDirect(name: String, mime: String, onComplete: ((Boolean, String) -> Unit)?, write: (FileOutputStream) -> Unit) {
         Thread {
             val result = runCatching {
-                val file = FileNames.unique(getDownloadDirectory(app), name)
+                val file = FileNames.unique(directoryFor(app, name, mime).apply { mkdirs() }, name)
                 FileOutputStream(file).use(write)
                 named(file)
             }
