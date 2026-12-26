@@ -74,3 +74,6 @@
 - Sources: internetdownloadmanager.com/support/using_idm (starting.html, main dialog) and the FAQ sites2_3.
 - Documented: "Download File Info" dialog with category and folder chosen by file type, "Download Later" adds without starting; predefined categories with default folders; "Refresh download address" for expired links.
 - Adopted (re-implemented, no code or assets copied): those three, plus the duplicate choices from the brief. Not adopted: queues, scheduler, editable categories, clipboard monitoring (not asked).
+
+## 2026-12-26 notifications never injected (run 51933499438)
+- 'PERM-default' missing: NOTIFY_SCRIPT was defined but never passed to addDocumentStartJavaScript, so pages had no Notification API. Added.

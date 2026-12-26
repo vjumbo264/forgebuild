@@ -135,6 +135,7 @@ object PageFeatures {
                 "close" -> context.getSystemService(NotificationManager::class.java).cancel(key, 0)
             }
         }
+        WebViewCompat.addDocumentStartJavaScript(web, NOTIFY_SCRIPT, setOf("*"))
     }
 
     private fun show(context: Context, key: String, origin: String, title: String, body: String) {
