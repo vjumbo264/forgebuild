@@ -17,8 +17,10 @@ class BackTest {
     private fun serve(): ServerSocket {
         val server = ServerSocket(0)
         thread(isDaemon = true) {
+            // One thread per connection: an idle preconnect must not block the next request.
             while (!server.isClosed) runCatching {
-                server.accept().use { s ->
+                val socket = server.accept()
+                thread(isDaemon = true) { runCatching { socket.use { s ->
                     val path = s.getInputStream().bufferedReader().readLine().orEmpty().split(" ").getOrElse(1) { "/" }
                     val body = when (path) {
                         "/js" -> "<script>setTimeout(function(){location.href='/end'},300)</script>js"
@@ -28,7 +30,7 @@ class BackTest {
                     val head = if (path == "/302") "HTTP/1.1 302 Found\r\nLocation: /end\r\n" else "HTTP/1.1 200 OK\r\n"
                     s.getOutputStream().write(
                         "${head}Content-Type: text/html\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
-                }
+                } } }
             }
         }
         return server
