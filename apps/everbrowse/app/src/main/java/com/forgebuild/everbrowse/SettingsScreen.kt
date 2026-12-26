@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.forgebuild.engine.ui.icons.EngineIcons
 import com.forgebuild.everbrowse.core.ThemeChoice
+import com.forgebuild.everbrowse.core.SitePerms
+import androidx.compose.runtime.*
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -23,6 +25,12 @@ fun SettingsScreen(
     onlineSuggestions: Boolean,
     onOnlineSuggestions: (Boolean) -> Unit,
     onHistory: () -> Unit,
+    adblock: Boolean,
+    onAdblock: (Boolean) -> Unit,
+    scale: Int,
+    onScale: (Int) -> Unit,
+    permissions: List<Triple<SitePerms.Kind, String, Boolean>>,
+    onRevoke: (SitePerms.Kind, String) -> Unit,
     onBackup: () -> Unit,
     onKeepAlive: () -> Unit,
     onClose: () -> Unit,
@@ -46,6 +54,18 @@ fun SettingsScreen(
                 headlineContent = { Text("Force dark on websites") },
                 supportingContent = { Text("Darkens sites without a dark theme while the app is dark") },
                 trailingContent = { Switch(checked = darkenUnsupported, onCheckedChange = onDarkenUnsupported) })
+            var slider by remember(scale) { mutableFloatStateOf(scale.toFloat()) }
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Website scale ${slider.toInt()}%", Modifier.weight(1f))
+                TextButton(onClick = { slider = 100f; onScale(100) }) { Text("Reset") }
+            }
+            Slider(slider, { slider = (it / 5).roundToInt() * 5f }, Modifier.padding(horizontal = 16.dp),
+                valueRange = 50f..200f, onValueChangeFinished = { onScale(slider.toInt()) })
+            Section("Ads and tracking")
+            ListItem(
+                headlineContent = { Text("Ad blocker") },
+                supportingContent = { Text("EasyList, EasyPrivacy and an annoyance list. Some ads, including YouTube video ads, can still appear.") },
+                trailingContent = { Switch(checked = adblock, onCheckedChange = onAdblock) })
             Section("Search")
             ListItem(
                 headlineContent = { Text("Search suggestions") },
@@ -56,6 +76,17 @@ fun SettingsScreen(
             Entry("Backup and restore", "Encrypted backup to a folder you choose", onBackup)
             Section("Background")
             Entry("Keep-alive and permissions", "Stop Android closing your tabs", onKeepAlive)
+            Section("Site permissions")
+            Text("Website notifications arrive only while the tab is open here. Android's WebView has no Web Push, " +
+                "so closed tabs cannot notify you.", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+            if (permissions.isEmpty()) Entry("No sites yet", "Sites you allow or block are listed here", null)
+            permissions.forEach { (kind, origin, allowed) ->
+                ListItem(
+                    headlineContent = { Text(origin.substringAfter("://")) },
+                    supportingContent = { Text(kind.name.lowercase().replaceFirstChar(Char::uppercase) +
+                        if (allowed) ": allowed" else ": blocked") },
+                    trailingContent = { TextButton(onClick = { onRevoke(kind, origin) }) { Text("Remove") } })
+            }
             Section("About")
             Entry("EverBrowse", "Version $version", null)
         }

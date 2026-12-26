@@ -4,6 +4,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.CompositionLocalProvider
+import com.forgebuild.everbrowse.app.Ads
+import com.forgebuild.everbrowse.app.Favicons
+import com.forgebuild.everbrowse.app.PageFeatures
+import com.forgebuild.everbrowse.app.originOf
+import com.forgebuild.everbrowse.core.SitePerms
+import com.forgebuild.everbrowse.core.Adblock
+import com.forgebuild.everbrowse.core.hostOf
 import android.Manifest
 import com.forgebuild.everbrowse.app.BackupManager
 import com.forgebuild.everbrowse.app.GoogleSession
@@ -147,6 +154,8 @@ class MainActivity : ComponentActivity() {
     private var editing by mutableStateOf(false)
     private var draft by mutableStateOf(TextFieldValue(""))
     private var themeChoice by mutableStateOf(ThemeChoice.SYSTEM)
+    private class Ask(val origin: String, val kind: SitePerms.Kind, val answer: (Boolean) -> Unit)
+    private var asking by mutableStateOf<Ask?>(null)
 
     // ---- profiles ----
     private val data by lazy { (application as EverBrowseApp).data }
@@ -261,6 +270,8 @@ class MainActivity : ComponentActivity() {
         BrowserKeepAliveService.start(this)
 
         (application as EverBrowseApp).deleteDoomedProfiles()
+        Ads.start(this)
+        PageFeatures.ask = { origin, kind, answer -> asking = Ask(origin, kind, answer) }
         openWorkspace(data.profiles.active.takeIf { WebProfiles.supported })
         openIntent(intent)
 
@@ -344,6 +355,17 @@ class MainActivity : ComponentActivity() {
                                     t.reload(bypassCache = false)
                                 }
                             },
+                            adblockSite = currentTab?.takeIf { !it.isHomePage && dataVersion >= 0 && data.settings.adblock }
+                                ?.let { dataVersion; data.settings.adblockOn(hostOf(it.currentUrl)) },
+                            onToggleAdblock = {
+                                currentTab?.let { t ->
+                                    val host = hostOf(t.currentUrl)
+                                    data.settings.setAdblockOn(host, !data.settings.adblockOn(host))
+                                    dataVersion++
+                                    t.reload(bypassCache = false)
+                                    BackupManager.schedule(this@MainActivity)
+                                }
+                            },
                             onToggleDesktopMode = {
                                 currentTab?.toggleDesktopMode()
                                 val msg = if (currentTab?.isDesktopMode == true) "Desktop site enabled" else "Mobile site enabled"
@@ -382,12 +404,43 @@ class MainActivity : ComponentActivity() {
                                 onlineSuggestions = dataVersion.let { data.settings.onlineSuggestions },
                                 onOnlineSuggestions = { data.settings.onlineSuggestions = it; dataVersion++ },
                                 onHistory = { panel = Panel.LIBRARY },
+                                adblock = dataVersion.let { data.settings.adblock },
+                                onAdblock = { on ->
+                                    data.settings.adblock = on; dataVersion++
+                                    tabs.forEach { if (!it.isHomePage) it.reload(bypassCache = false) }
+                                    BackupManager.schedule(this@MainActivity)
+                                },
+                                scale = dataVersion.let { data.settings.scale },
+                                onScale = { percent ->
+                                    data.settings.scale = percent; dataVersion++
+                                    (tabs + parked.values.flatMap { it.first }).forEach { t ->
+                                        t.applyScale(data.settings.scale)
+                                        if (!t.isHomePage) t.reload(bypassCache = false)
+                                    }
+                                    BackupManager.schedule(this@MainActivity)
+                                },
+                                permissions = dataVersion.let { data.permissions.all() },
+                                onRevoke = { kind, origin -> data.permissions.revoke(origin, kind); dataVersion++ },
                                 onBackup = { panel = Panel.BACKUP },
                                 onKeepAlive = { showOnboarding = true },
                                 onClose = { showSettings = false })
                         }
 
                         Panels()
+
+                        asking?.let { a ->
+                            fun reply(yes: Boolean) {
+                                asking = null; a.answer(yes); dataVersion++
+                                if (yes && a.kind == SitePerms.Kind.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33)
+                                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
+                            }
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { reply(false) },
+                                title = { Text(Uri.parse(a.origin).host.orEmpty()) },
+                                text = { Text("Allow this site to use " + a.kind.name.lowercase() + "?") },
+                                confirmButton = { androidx.compose.material3.TextButton(onClick = { reply(true) }) { Text("Allow") } },
+                                dismissButton = { androidx.compose.material3.TextButton(onClick = { reply(false) }) { Text("Block") } })
+                        }
 
                         if (showOnboarding) {
                             OnboardingDialog()
@@ -492,6 +545,45 @@ class MainActivity : ComponentActivity() {
         persist()
     }
 
+    private fun sitePermission(origin: String, kind: SitePerms.Kind, done: (Boolean) -> Unit) {
+        val known = data.permissions.get(origin, kind)
+        if (known != null) done(known)
+        else asking = Ask(origin, kind) { data.permissions.set(origin, kind, it); done(it) }
+    }
+
+    private val guardedWorkers = HashSet<String>()
+
+    /** Each WebView profile has its own service worker controller. */
+    private fun blockServiceWorkers(profile: String?) {
+        if (!guardedWorkers.add(profile.orEmpty())) return
+        runCatching {
+            val controller = if (profile == null) android.webkit.ServiceWorkerController.getInstance()
+            else androidx.webkit.ProfileStore.getInstance().getOrCreateProfile(profile).serviceWorkerController
+            val app = data
+            controller.setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                    val page = request.requestHeaders["Referer"].orEmpty()
+                    return if (app.settings.adblockOn(hostOf(page))) Ads.intercept(request, page) else null
+                }
+            })
+        }
+    }
+
+    /** A tapped website notification: show its tab in its profile, then tell the page. */
+    private fun openNote(intent: Intent?) {
+        val key = intent?.getStringExtra("eb_note") ?: return
+        intent.removeExtra("eb_note")
+        val note = PageFeatures.notes[key] ?: return
+        if (note.profile != workspace) switchTo(note.profile)
+        val at = tabs.indexOfFirst { it.uid == note.tabUid }
+        if (at < 0) return
+        activeTabIndex = at
+        panel = null
+        showSettings = false
+        addressText = if (tabs[at].isHomePage) "" else tabs[at].currentUrl
+        runCatching { note.reply.postMessage(org.json.JSONObject().put("type", "click").put("id", note.pageId).toString()) }
+    }
+
     private fun closeOtherTabs() {
         val keep = tabs.getOrNull(activeTabIndex) ?: return
         val toRemove = tabs.filter { it.id != keep.id }
@@ -503,6 +595,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun wireTab(tab: BrowserTab) {
+        PageFeatures.attach(tab, tab.webView, data)
+        tab.applyScale(data.settings.scale)
+        blockServiceWorkers(tab.profileId)
         tab.webView.webViewClient = object : TrackingClient(tab) {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
@@ -512,6 +607,18 @@ class MainActivity : ComponentActivity() {
                 if (tab.profileId != null && GoogleAccount.isAddSessionUrl(uri.toString())) {
                     Toast.makeText(this@MainActivity, "A profile holds one Google account. Add another profile instead.", Toast.LENGTH_LONG).show()
                     return true
+                }
+
+                // A jump to an ad site that nobody tapped, or an ad opened in a new window.
+                if (request.isForMainFrame && data.settings.adblockOn(hostOf(tab.pageUrl))) {
+                    val popup = tab.isNewWindow && !view.canGoBack()
+                    val from = if (popup) tabs.firstOrNull { it.uid == tab.opener }?.pageUrl.orEmpty() else tab.pageUrl
+                    val blocked = (popup && Ads.engine.blocks(uri.toString(), from, Adblock.Type.POPUP)) ||
+                        (!request.hasGesture() && from.isNotEmpty() && Ads.engine.blocks(uri.toString(), from, Adblock.Type.OTHER))
+                    if (blocked) {
+                        if (popup) { val at = tabs.indexOf(tab); if (at >= 0) view.post { closeToOpener(at) } }
+                        return true
+                    }
                 }
 
                 // Let WebView handle all web links and internal browser execution schemes
@@ -535,7 +642,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                if (data.settings.adblockOn(hostOf(tab.pageUrl))) Ads.intercept(request, tab.pageUrl) else null
+
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                tab.pageUrl = url
                 val isHome = url.isBlank() || url == AddressResolver.HOME_URL || url == "about:blank"
                 tab.isHomePage = isHome
                 tab.currentUrl = url
@@ -595,14 +706,34 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onPermissionRequest(request: PermissionRequest) {
-                request.grant(request.resources)
+                val origin = originOf(request.origin.toString())
+                val kinds = request.resources.mapNotNull {
+                    when (it) {
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> SitePerms.Kind.CAMERA
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> SitePerms.Kind.MICROPHONE
+                        else -> null
+                    }
+                }
+                fun next(i: Int) {
+                    if (i == kinds.size) { request.grant(request.resources); return }
+                    sitePermission(origin, kinds[i]) { if (it) next(i + 1) else request.deny() }
+                }
+                next(0)
             }
 
             override fun onGeolocationPermissionsShowPrompt(
                 origin: String?,
                 callback: GeolocationPermissions.Callback?
             ) {
-                callback?.invoke(origin, true, false)
+                sitePermission(originOf(origin.orEmpty()), SitePerms.Kind.LOCATION) { callback?.invoke(origin, it, false) }
+            }
+
+            override fun onReceivedIcon(view: WebView, icon: Bitmap) {
+                Favicons.save(this@MainActivity, view.url.orEmpty(), icon)
+            }
+
+            override fun onReceivedTouchIconUrl(view: WebView, url: String, precomposed: Boolean) {
+                Favicons.fetchTouchIcon(this@MainActivity, view.url.orEmpty(), url)
             }
 
             // JavaScript confirmation/alert dialogs (vital for web app confirmations and runtime prompts)
@@ -657,6 +788,7 @@ class MainActivity : ComponentActivity() {
             ): Boolean {
                 // A tab of another profile, running out of sight, may not add tabs to this one.
                 if (resultMsg == null || !tabs.contains(tab)) return false
+                if (!isUserGesture && data.settings.adblockOn(hostOf(tab.pageUrl))) return false
                 val newTab = BrowserTab(
                     id = System.nanoTime(),
                     context = this@MainActivity,
@@ -1049,10 +1181,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openIntent(intent)
+        openNote(intent)
     }
 
     override fun onStop() {
         persistNow()
+        data.profiles.activate(data.profiles.active)
         WebProfiles.flush()
         if (BackupManager.enabled(this)) BackupManager.backUpNow(this) {}
         super.onStop()
@@ -1062,14 +1196,18 @@ class MainActivity : ComponentActivity() {
     private fun Panels() {
         dataVersion // redraw when stores change
         when (panel) {
-            Panel.PROFILES -> ProfilesSheet(
-                profiles = data.profiles.all(),
+            Panel.PROFILES -> ProfilesScreen(
+                profiles = data.profiles.recent(),
                 active = workspace,
+                tabCount = { id ->
+                    if (id == workspace) tabs.size
+                    else parked[id ?: GUEST]?.first?.size ?: data.tabs.load(id ?: GUEST).tabs.size
+                },
                 onEnter = { switchTo(it); panel = null },
                 onAdd = { panel = null; startLogin(null) },
                 onSignIn = { panel = null; startLogin(it) },
                 onDelete = { deleteProfile(it) },
-                onDismiss = { panel = null })
+                onClose = { panel = null })
             Panel.LIBRARY -> {
                 val tab = tabs.getOrNull(activeTabIndex)
                 LibrarySheet(
@@ -1380,16 +1518,17 @@ class MainActivity : ComponentActivity() {
 
                     if (tab.isHomePage) {
                         HomePageView(
+                            sites = remember(dataVersion, tab.isHomePage) { data.sites.top(data.history.all(), System.currentTimeMillis()) },
                             onSearch = { query ->
                                 keyboardController?.hide()
                                 focusManager.clearFocus()
                                 tab.load(query)
                                 addressText = query
                             },
-                            onOpenTabs = onOpenDrawer,
-                            onNewTab = {
-                                newTab(AddressResolver.HOME_URL)
-                            },
+                            onPin = { data.sites.pin(it); dataVersion++; BackupManager.schedule(this@MainActivity) },
+                            onUnpin = { data.sites.unpin(it.host); dataVersion++; BackupManager.schedule(this@MainActivity) },
+                            onMove = { site, by -> data.sites.move(site.host, by); dataVersion++ },
+                            onRemove = { data.sites.remove(it.host); dataVersion++; BackupManager.schedule(this@MainActivity) },
                             onOpenKeepAlive = {
                                 showOnboarding = true
                             },

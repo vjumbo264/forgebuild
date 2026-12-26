@@ -28,6 +28,9 @@ import android.webkit.WebView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import androidx.compose.runtime.getValue
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import com.forgebuild.everbrowse.core.Viewport
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -61,6 +64,10 @@ class BrowserTab(
     var isLoading by mutableStateOf(isNewWindow)
     var progress by mutableIntStateOf(if (isNewWindow) 10 else 100)
     var isDesktopMode by mutableStateOf(false)
+    /** The page address, readable from WebView's background threads. */
+    @Volatile var pageUrl: String = initialUrl
+    private var scaleHandler: ScriptHandler? = null
+    private var scalePercent = 100
     /**
      * Receives blob: files in chunks. Pages can see this object, so only a token issued by
      * [downloadBlob] is accepted.
@@ -251,12 +258,23 @@ class BrowserTab(
     fun snapshot() = SavedTab(
         currentUrl, title, isDesktopMode, isHomePage, packState(), uid, opener, redirects.bounced.toList())
 
+    /** Website scale; desktop mode uses the same script to lay out at 1280 wide. */
+    fun applyScale(percent: Int = scalePercent) {
+        scalePercent = percent
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        scaleHandler?.remove()
+        val device = webView.context.resources.configuration.screenWidthDp
+        scaleHandler = Viewport.script(device, percent, isDesktopMode)
+            ?.let { WebViewCompat.addDocumentStartJavaScript(webView, it, setOf("*")) }
+    }
+
     fun setDesktopMode(enabled: Boolean, reloadNow: Boolean = true) {
         if (isDesktopMode != enabled) {
             isDesktopMode = enabled
             webView.settings.userAgentString = if (enabled) DESKTOP_USER_AGENT else mobileUserAgent
             webView.settings.useWideViewPort = true
             webView.settings.loadWithOverviewMode = true
+            applyScale()
             if (reloadNow && !isHomePage) {
                 reload()
             }
@@ -272,7 +290,7 @@ class BrowserTab(
      * overriding any responsive mobile meta viewport tags that crush/squeeze desktop layouts.
      */
     fun applyDesktopViewport() {
-        if (!isHomePage && isDesktopMode) {
+        if (!isHomePage && isDesktopMode && !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             val js = """
                 (function() {
                     var meta = document.querySelector('meta[name="viewport"]');

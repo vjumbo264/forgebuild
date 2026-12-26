@@ -185,6 +185,22 @@ class Adblock private constructor() {
             "accounts.google.com", "accounts.youtube.com", "myaccount.google.com", "ssl.gstatic.com", "www.gstatic.com",
             "apis.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com")
 
+        /** Best guess at what a WebView request is for; scripts are the usual unknown. */
+        fun classify(url: String, accept: String, mainFrame: Boolean): Type {
+            if (mainFrame) return Type.DOCUMENT
+            val ext = url.substringBefore('?').substringBefore('#').substringAfterLast('/').substringAfterLast('.', "").lowercase()
+            return when {
+                ext in setOf("js", "mjs") -> Type.SCRIPT
+                ext == "css" || accept.startsWith("text/css") -> Type.STYLESHEET
+                ext in setOf("png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico") || accept.startsWith("image/") -> Type.IMAGE
+                ext in setOf("woff", "woff2", "ttf", "otf") -> Type.FONT
+                ext in setOf("mp4", "webm", "m3u8", "mp3", "ts", "m4s") -> Type.MEDIA
+                accept.startsWith("text/html") -> Type.SUBDOCUMENT
+                ext == "json" || accept.startsWith("application/json") -> Type.XHR
+                else -> Type.SCRIPT
+            }
+        }
+
         fun signIn(host: String) = SIGN_IN.any { host == it }
 
         fun of(lists: Sequence<String>): Adblock = Adblock().also { a -> lists.forEach(a::addLine) }

@@ -44,6 +44,8 @@ for i in 1 2; do
 done
 adb shell run-as $PKG cat files/browser/tabs/guest.json | grep -q example.com
 python3 tools/ui_test.py
+adb logcat -d -s EVTEST | grep adblock | tail -2 | sed 's/^/NOTE /'
+echo "NOTE memory: $(adb shell dumpsys meminfo $PKG | grep -m1 'TOTAL PSS')"
 if adb logcat -d | grep -A5 "FATAL EXCEPTION" | grep -q $PKG; then adb logcat -d | grep -A30 "FATAL EXCEPTION"; exit 1; fi
 # The shrunk (R8) build, signed with a throwaway key: it must start and open every screen.
 BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)

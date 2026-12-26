@@ -31,6 +31,13 @@ def wait(label, seconds=40):
         time.sleep(2)
     sys.exit(f"Error: '{label}' not on screen: " + " | ".join(re.findall(r'(?:text|content-desc)="([^"]+)"', screen()))[:1500])
 
+def scroll_to(label):
+    for _ in range(6):
+        if find(label):
+            return
+        adb("shell", "input", "swipe", "500", "1500", "500", "700", "300")
+        time.sleep(2)
+
 def tap(label):
     adb("shell", "input", "tap", *map(str, wait(label)))
     time.sleep(2)
@@ -48,6 +55,8 @@ wait("Guest")
 for entry, expected in (("Profiles", "Add profile"), ("Bookmarks", "History"), ("Settings", "Backup and restore")):
     tap("Menu and tabs")
     tap(entry)
+    if entry == "Settings":
+        scroll_to(expected)
     wait(expected)
     if entry == "Profiles":
         tap("Add profile")
@@ -58,6 +67,7 @@ for entry, expected in (("Profiles", "Add profile"), ("Bookmarks", "History"), (
         tap("Cancel")
         wait("Guest")
     elif entry == "Settings":
+        scroll_to("Backup and restore")
         tap("Backup and restore")
         wait("Pick folder")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -278,3 +288,107 @@ for choice, seen in (("Dark", "SCHEME-DARK"), ("Light", "SCHEME-LIGHT"), ("Dark"
 
 if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
     sys.exit("Error: app crashed")
+
+# Website scale: a smaller scale lays the page out wider.
+page("width.html", '<div style="font-size:40px" id="w"></div><script>setInterval(function(){w.textContent="W-"+innerWidth},500)</script>')
+def settings_json(text):
+    adb("shell", "am", "force-stop", PKG)
+    open("/tmp/settings.json", "w").write(text)
+    adb("push", "/tmp/settings.json", "/data/local/tmp/settings.json")
+    adb("shell", "run-as %s cp /data/local/tmp/settings.json files/browser/settings.json" % PKG)
+def width():
+    view("width.html")
+    for _ in range(10):
+        found = re.search(r"W-(\d+)", screen())
+        if found:
+            return int(found.group(1))
+        time.sleep(2)
+    sys.exit("Error: width page not shown")
+widths = {}
+for percent in (100, 50, 150):
+    settings_json('{"scale":%d}' % percent)
+    widths[percent] = width()
+if not (1.8 < widths[50] / widths[100] < 2.2 and 0.6 < widths[150] / widths[100] < 0.73):
+    sys.exit("Error: scale widths %s" % widths)
+passed("website scale widths %s" % widths)
+settings_json('{"theme":"DARK"}')
+
+# Darkening: a plain white page must render dark while the app is dark.
+page("white.html", '<body style="margin:0"><p>WHITE-PAGE</p></body>')
+view("white.html")
+wait("WHITE-PAGE")
+time.sleep(3)
+def brightness():
+    raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True).stdout
+    w, h = int.from_bytes(raw[0:4], "little"), int.from_bytes(raw[4:8], "little")
+    head = len(raw) - w * h * 4
+    at = head + (int(h * 0.7) * w + w // 2) * 4
+    return sum(raw[at:at + 3]) / 3
+if brightness() > 100:
+    sys.exit("Error: white page was not darkened: %s" % brightness())
+passed("plain page darkened in dark theme")
+settings_json('{"theme":"LIGHT"}')
+view("white.html")
+wait("WHITE-PAGE")
+time.sleep(3)
+if brightness() < 200:
+    sys.exit("Error: page dark in light theme: %s" % brightness())
+passed("plain page light in light theme")
+
+# Ad blocker: real filter lists, one hidden element and one blocked script.
+os.makedirs("/tmp/site/pagead/js", exist_ok=True)
+open("/tmp/site/pagead/js/adsbygoogle.js", "w").write("window.adRan = true")
+page("ads.html", '''<ins class="adsbygoogle" style="display:block">AD-TEXT</ins><p id="r" style="font-size:40px">wait</p>
+<script src="/pagead/js/adsbygoogle.js"></script><script>setTimeout(function(){r.textContent=window.adRan?"AD-RAN":"AD-STOPPED"},1500)</script>''')
+restart()
+time.sleep(40)
+view("ads.html")
+wait("AD-STOPPED")
+if find("AD-TEXT"):
+    sys.exit("Error: ad element not hidden")
+passed("ad script blocked and element hidden")
+tap("Menu and tabs")
+tap("Disable ad blocker for this site")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+wait("AD-RAN")
+wait("AD-TEXT")
+passed("per-site switch turns blocking off")
+
+# Website notifications: ask, allow, show, tap, block.
+page("note.html", '''<p id="s" style="font-size:40px"></p><button style="font-size:40px;padding:40px" onclick="ask()">ASK-NOTE</button>
+<script>s.textContent="PERM-"+Notification.permission;
+function ask(){Notification.requestPermission().then(function(p){s.textContent="PERM-"+p;
+if(p=="granted"){var n=new Notification("EVNOTE-TITLE",{body:"hello"});n.onclick=function(){s.textContent="NOTE-CLICKED"}}})}</script>''')
+view("note.html")
+wait("PERM-default")
+tap("ASK-NOTE")
+tap("Allow")
+wait("PERM-granted")
+time.sleep(2)
+if "EVNOTE-TITLE" not in adb("shell", "dumpsys", "notification", "--noredact"):
+    sys.exit("Error: notification not posted")
+passed("website notification shown")
+adb("shell", "cmd", "statusbar", "expand-notifications")
+tap("EVNOTE-TITLE")
+wait("NOTE-CLICKED")
+passed("notification tap reaches the page")
+
+# Home shows visited sites; remove one.
+restart()
+tap("Menu and tabs")
+tap("New Tab")
+wait("10.0.2.2")
+x, y = wait("10.0.2.2")
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
+tap("Pin")
+x, y = wait("10.0.2.2")
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
+wait("Unpin")
+tap("Remove")
+if find("10.0.2.2"):
+    sys.exit("Error: removed site still on Home")
+passed("home site pin and remove")
+
+if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
+    sys.exit("Error: app crashed")
+

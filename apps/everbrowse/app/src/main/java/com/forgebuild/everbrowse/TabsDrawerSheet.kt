@@ -1,5 +1,6 @@
 package com.forgebuild.everbrowse
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,8 @@ fun TabsDrawerSheet(
     /** Whether this site may be darkened; null when the question does not arise. */
     darkenSite: Boolean?,
     onToggleDarken: () -> Unit,
+    adblockSite: Boolean?,
+    onToggleAdblock: () -> Unit,
     onOpenPanel: (Panel) -> Unit,
     onCloseDrawer: () -> Unit,
     modifier: Modifier = Modifier
@@ -229,6 +232,12 @@ fun TabsDrawerSheet(
                 }
             }
 
+            if (adblockSite != null) {
+                Row(Modifier.fillMaxWidth().clickable { onToggleAdblock() }.padding(horizontal = s.sm), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Disable ad blocker for this site", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    Switch(checked = !adblockSite, onCheckedChange = { onToggleAdblock() })
+                }
+            }
             if (darkenSite != null) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = s.sm), verticalAlignment = Alignment.CenterVertically) {
                     Text("Darken this site", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))

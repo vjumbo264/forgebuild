@@ -1,6 +1,5 @@
 package com.forgebuild.everbrowse
 
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -30,7 +29,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.forgebuild.everbrowse.app.BackupManager
 import com.forgebuild.everbrowse.app.BrowserData
 import com.forgebuild.everbrowse.core.data.BrowserProfile
-import java.net.URL
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -74,74 +71,6 @@ fun ProfileBar(profile: BrowserProfile?, signingIn: Boolean, onClick: () -> Unit
     }
 }
 
-@Composable
-private fun Avatar(url: String, fallback: String) {
-    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, url) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                require(url.startsWith("https://"))
-                URL(url).openStream().use { BitmapFactory.decodeStream(it).asImageBitmap() }
-            }.getOrNull()
-        }
-    }
-    val bitmap = image
-    if (bitmap != null) Image(bitmap, null, Modifier.size(40.dp).clip(CircleShape))
-    else Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
-        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) { Text(fallback.take(1).uppercase()) }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ProfilesSheet(
-    profiles: List<BrowserProfile>,
-    active: String?,
-    onEnter: (String?) -> Unit,
-    onAdd: () -> Unit,
-    onSignIn: (BrowserProfile) -> Unit,
-    onDelete: (BrowserProfile) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var confirm by remember { mutableStateOf<BrowserProfile?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            item {
-                Text("Profiles", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = { onEnter(null) }) { Text(if (active == null) "Guest (active)" else "Use guest mode") }
-            }
-            items(profiles, key = { it.id }) { p ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Row(Modifier.clickable { onEnter(p.id) }, verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(p.avatar, p.name)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(p.name, style = MaterialTheme.typography.titleMedium)
-                            Text(p.email, style = MaterialTheme.typography.bodyMedium)
-                            if (p.id == active) Text("Active", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                            if (p.needsLogin) Text("Signed out", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    Row {
-                        if (p.id == active) TextButton(onClick = { onEnter(null) }) { Text("Close") }
-                        else TextButton(onClick = { onEnter(p.id) }) { Text("Enter") }
-                        if (p.needsLogin) TextButton(onClick = { onSignIn(p) }) { Text("Sign in") }
-                        TextButton(onClick = { confirm = p }) { Text("Delete") }
-                    }
-                }
-            }
-            item { Button(onClick = onAdd, modifier = Modifier.padding(vertical = 12.dp)) { Text("Add profile") } }
-        }
-    }
-    confirm?.let { p ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text("Delete ${p.name}?") },
-            text = { Text("This removes the sign-in, cookies, site data and tabs of ${p.email} from this phone.") },
-            confirmButton = { TextButton(onClick = { confirm = null; onDelete(p) }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } })
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibrarySheet(
@@ -164,7 +93,7 @@ fun LibrarySheet(
             Row {
                 TextButton(onClick = { history = false }) { Text("Bookmarks") }
                 TextButton(onClick = { history = true }) { Text("History") }
-                if (history) TextButton(onClick = { data.history.clear(); onChanged() }) { Text("Clear") }
+                if (history) TextButton(onClick = { data.history.clear(); data.sites.historyCleared(); onChanged() }) { Text("Clear") }
             }
             if (currentUrl != null) Button(onClick = { data.bookmarks.toggle(currentUrl, currentTitle); onChanged() }) {
                 Text(if (version >= 0 && data.bookmarks.contains(currentUrl)) "Remove bookmark" else "Bookmark this page")
