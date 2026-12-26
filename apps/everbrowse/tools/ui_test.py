@@ -385,7 +385,13 @@ if "EVNOTE-TITLE" not in adb("shell", "dumpsys", "notification", "--noredact"):
 passed("website notification shown")
 adb("shell", "cmd", "statusbar", "expand-notifications")
 tap("EVNOTE-TITLE")
-wait("NOTE-CLICKED")
+for _ in range(10):
+    if find("NOTE-CLICKED"):
+        break
+    time.sleep(2)
+else:
+    log = adb("shell", "logcat", "-d", "-s", "EVTEST")
+    sys.exit("Error: notification tap lost: " + " | ".join(l for l in log.splitlines() if "note " in l)[-900:])
 passed("notification tap reaches the page")
 
 # Home shows visited sites; remove one.

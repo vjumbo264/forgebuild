@@ -617,6 +617,7 @@ class MainActivity : ComponentActivity() {
     private fun openNote(intent: Intent?) {
         val key = intent?.getStringExtra("eb_note") ?: return
         intent.removeExtra("eb_note")
+        android.util.Log.i("EVTEST", "note tap key=$key known=${PageFeatures.notes.keys}")
         val note = PageFeatures.notes[key] ?: return
         if (note.profile != workspace) switchTo(note.profile)
         val at = tabs.indexOfFirst { it.uid == note.tabUid }
@@ -625,7 +626,8 @@ class MainActivity : ComponentActivity() {
         panel = null
         showSettings = false
         addressText = if (tabs[at].isHomePage) "" else tabs[at].currentUrl
-        runCatching { note.reply.postMessage(org.json.JSONObject().put("type", "click").put("id", note.pageId).toString()) }
+        val sent = runCatching { note.reply.postMessage(org.json.JSONObject().put("type", "click").put("id", note.pageId).toString()) }
+        android.util.Log.i("EVTEST", "note click tab=$at id=${note.pageId} result=$sent")
     }
 
     private fun closeOtherTabs() {
