@@ -73,7 +73,9 @@ for entry, expected in (("Profiles", "Add profile"), ("Bookmarks", "History"), (
         wait("Pick folder")
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(2)
-        tap("Back")
+        # The header has scrolled away, so use the system Back.
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(2)
     else:
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(2)
