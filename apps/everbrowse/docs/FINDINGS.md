@@ -62,3 +62,15 @@
 
 ## 2026-12-26 G3 overlay bug (run 51873569777)
 - Cause: the address field swapped its value from the URL to empty on focus; the same tap then sent the old URL back through onValueChange, so the current-page card never showed. Fix: show Text until tapped, then a fresh field.
+
+## 2026-12-26 resumed session (G3-G12 audit)
+- Found wip-everbrowse 8 commits ahead of main with G3-G9, G11, G12 written but not recorded in BUILD_STATE. Resumed from it, nothing rewritten.
+- BackTest failure in run 51876994280: the test's HTTP server served one socket at a time; an idle WebView preconnect stalls the redirect (likely cause). One thread per connection now.
+- The debug manifest had lost usesCleartextTraffic, which all emulator HTTP tests need. Restored.
+- Audit fixes: notification Cancel and Restart now confirm; multi-share uses one chooser; Overwrite no longer removes numbered copies of the same link; site permissions can be flipped.
+- G10: no format change needed, every new store is under files/browser. Tests: BackupRound2Test.
+
+## 2026-12-26 G11 research: IDM's documented behaviour
+- Sources: internetdownloadmanager.com/support/using_idm (starting.html, main dialog) and the FAQ sites2_3.
+- Documented: "Download File Info" dialog with category and folder chosen by file type, "Download Later" adds without starting; predefined categories with default folders; "Refresh download address" for expired links.
+- Adopted (re-implemented, no code or assets copied): those three, plus the duplicate choices from the brief. Not adopted: queues, scheduler, editable categories, clipboard monitoring (not asked).
