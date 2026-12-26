@@ -959,7 +959,7 @@
   },
   "round_2": {
     "status": "in_progress",
-    "current_phase": "interim release, then G3",
+    "current_phase": "G3",
     "queue": [
       {
         "id": "G1",
@@ -1089,8 +1089,8 @@
       "Publish an interim release (v18) so Victor gets the fixes for his live complaints without waiting for the whole queue"
     ],
     "known_issues": [],
-    "release_tag": null,
+    "release_tag": "everbrowse-v18",
     "last_updated": "2026-12-26",
-    "last_session_note": "Round 2 started"
+    "last_session_note": "v18 (interim) released from main, upgrade from v17 verified. Working on G3 on wip-everbrowse."
   }
 }

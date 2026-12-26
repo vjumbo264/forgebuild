@@ -54,3 +54,8 @@
 
 ## 2026-12-26 WebView history quirk
 - Script redirects: copyBackForwardList() still lists the hop, but canGoBackOrForward(-2) is false (Chromium skips the entry in offsets). goBack() now lowers the jump until WebView accepts it.
+
+## 2026-12-26 v18
+- Released everbrowse-v18 (2820074 bytes); upgrade run 51872991712: same certificate as v17, cookies survived.
+- Mistake to avoid: release.yml was once dispatched while main lacked the merge (cancelled before publishing). Check origin/main before dispatching.
+- Intent: G3 (focus overlay, ranked history, online suggestions).
