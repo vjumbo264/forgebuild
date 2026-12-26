@@ -305,7 +305,7 @@ class MainActivity : ComponentActivity() {
         (application as EverBrowseApp).deleteDoomedProfiles()
         NetworkState.addListener(this, networkListener)
         Ads.start(this)
-        PageFeatures.ask = { origin, kind, answer -> asking = Ask(origin, kind, answer) }
+        PageFeatures.ask = { origin, kind, answer -> asks.firstOrNull() = Ask(origin, kind, answer) }
         openWorkspace(data.profiles.active.takeIf { WebProfiles.supported })
         openIntent(intent)
 
