@@ -119,3 +119,7 @@
 ## 2026-12-26 20:25 UTC everbrowse-v19 released
 - Merged `wip-everbrowse` (`28f0fc8`) -> `main` and released `everbrowse-v19` (`https://github.com/vjumbo264/forgebuild/releases/tag/everbrowse-v19`, `app-everbrowse-v19.apk`, 2,885,902 bytes).
 - Note: `51993785998` passed full unit + emulator + R8 + screenshots; `51998938465` (slow-network fix + `DownloadsScreen` truncation fix) passed `unit` (incl. `NetworkPolicyTest`) + R8 `assembleRelease`, and its `device` rerun (after a flaky blank paint on `start-script.html`) and `everbrowse-upgrade.yml` (v18 -> v19) are still running in CI.
+
+## 2026-12-26 round 3 start
+- Resumed from main ca63034 (v19). Local sandbox has no Android SDK (dl.google.com blocked): Android builds, device tests and screenshots run in GitHub Actions; pure Kotlin core is tested locally with kotlinc.
+- CI logs cannot be downloaded from the sandbox; failures are read from annotations (tools/annotate.sh), screenshots from the everbrowse-screens branch.

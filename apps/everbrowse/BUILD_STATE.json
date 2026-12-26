@@ -4,7 +4,7 @@
   "package": "com.forgebuild.everbrowse",
   "build_complete": true,
   "current_release": "everbrowse-v19",
-  "updated_by": "operator prompt #19 \u2014 Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
+  "updated_by": "operator prompt #19 — Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
   "notes": "Operator instruction #8 received: Replace app icon with modern high-quality icon, and fix keyboard cursor visibility in dark mode and light mode. Seeding tasks t33-t37.",
   "tasks": [
     {
@@ -59,7 +59,7 @@
       "id": "t5c",
       "title": "File upload protection (onShowFileChooser via ActivityResultLauncher) + downloads via Engine SafeSave",
       "status": "done",
-      "notes": "onShowFileChooser via ActivityResultLauncher (file uploads don't destroy Activity); downloads via Engine SafeSave (SAF ACTION_CREATE_DOCUMENT) with MIME/name guessing + in-app download status \u2014 DownloadManager deliberately NOT used per contract (substitution recorded).",
+      "notes": "onShowFileChooser via ActivityResultLauncher (file uploads don't destroy Activity); downloads via Engine SafeSave (SAF ACTION_CREATE_DOCUMENT) with MIME/name guessing + in-app download status — DownloadManager deliberately NOT used per contract (substitution recorded).",
       "commits": [],
       "files": []
     },
@@ -1104,5 +1104,61 @@
     "release_tag": "everbrowse-v19",
     "last_updated": "2026-12-26",
     "last_session_note": "Released everbrowse-v19 (2885902 bytes) with all round 2 features plus slow-network online/offline detection fix."
+  },
+  "round_3": {
+    "status": "in_progress",
+    "queue": [
+      {
+        "id": "U1",
+        "title": "UI scan and plan",
+        "status": "in_progress",
+        "notes": ""
+      },
+      {
+        "id": "D1",
+        "title": "Keep retrying like IDM",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "D2",
+        "title": "Visible dynamic segmentation",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "U2",
+        "title": "Shared components",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "U3",
+        "title": "Redo every screen",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A1",
+        "title": "Animated compass splash",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "REL",
+        "title": "Release",
+        "status": "pending",
+        "notes": ""
+      }
+    ],
+    "next_steps": [
+      "U1: screenshot every screen in CI, then write docs/UI_PLAN.md"
+    ],
+    "decisions": [
+      "Work on wip-everbrowse (tests run on push there); merge to main only for the release"
+    ],
+    "known_issues": [],
+    "release_tag": null,
+    "last_session_note": ""
   }
 }
