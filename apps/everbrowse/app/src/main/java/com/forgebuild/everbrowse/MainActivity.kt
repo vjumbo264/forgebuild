@@ -1,5 +1,6 @@
 package com.forgebuild.everbrowse
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.CompositionLocalProvider
