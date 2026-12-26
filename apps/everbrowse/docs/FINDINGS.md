@@ -77,3 +77,8 @@
 
 ## 2026-12-26 notifications never injected (run 51933499438)
 - 'PERM-default' missing: NOTIFY_SCRIPT was defined but never passed to addDocumentStartJavaScript, so pages had no Notification API. Added.
+
+## 2026-12-26 13:10 UTC resumed (new session)
+- Resumed from wip-everbrowse a6c7caf; G3-G12 code exists there. Nothing rewritten.
+- Run 51945200364 failed with screenshot brightness exactly 0.0 in light theme: likely the emulator screen timed out (not proven). ui_test now keeps it awake.
+- Open: run 51939155361 "notification tap lost" (PERM-granted shown, NOTE-CLICKED never).

@@ -8,6 +8,13 @@ PKG = "com.forgebuild.everbrowse"
 def adb(*a):
     return subprocess.run(["adb", *a], capture_output=True, text=True, errors="replace").stdout
 
+def awake():
+    # The emulator screen timing out makes screenshots pure black and taps vanish.
+    adb("shell", "svc", "power", "stayon", "true")
+    adb("shell", "settings", "put", "system", "screen_off_timeout", "1800000")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+
 def screen():
     adb("shell", "uiautomator", "dump", "/data/local/tmp/ui.xml")
     return adb("shell", "cat", "/data/local/tmp/ui.xml")
@@ -44,6 +51,7 @@ def tap(label):
     time.sleep(2)
 
 def restart():
+    awake()
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
     time.sleep(6)
@@ -324,6 +332,8 @@ view("white.html")
 wait("WHITE-PAGE")
 time.sleep(3)
 def brightness():
+    awake()
+    time.sleep(2)
     raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True).stdout
     w, h = int.from_bytes(raw[0:4], "little"), int.from_bytes(raw[4:8], "little")
     head = len(raw) - w * h * 4
