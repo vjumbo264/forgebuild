@@ -51,8 +51,8 @@ object Suggest {
         val address = "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q=" +
             URLEncoder.encode(query.trim(), "UTF-8")
         val connection = URL(address).openConnection() as HttpURLConnection
-        connection.connectTimeout = 3000
-        connection.readTimeout = 3000
+        connection.connectTimeout = 7000
+        connection.readTimeout = 7000
         try {
             parse(connection.inputStream.bufferedReader().readText()).take(5)
         } finally {

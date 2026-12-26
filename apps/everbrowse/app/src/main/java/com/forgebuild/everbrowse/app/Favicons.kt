@@ -32,8 +32,8 @@ object Favicons {
         thread {
             runCatching {
                 val connection = URL(iconUrl).openConnection() as HttpURLConnection
-                connection.connectTimeout = 5000
-                connection.readTimeout = 5000
+                connection.connectTimeout = 12000
+                connection.readTimeout = 12000
                 val bytes = try {
                     connection.inputStream.use { it.readNBytesCompat(1_000_000) }
                 } finally {

@@ -17,8 +17,8 @@ object GoogleSession {
         try {
             c.requestMethod = "POST"
             c.instanceFollowRedirects = false
-            c.connectTimeout = 15000
-            c.readTimeout = 15000
+            c.connectTimeout = 20000
+            c.readTimeout = 20000
             c.doOutput = true
             c.setRequestProperty("Cookie", cookie)
             c.setRequestProperty("Origin", "https://www.google.com")

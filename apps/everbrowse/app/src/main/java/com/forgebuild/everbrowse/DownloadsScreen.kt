@@ -211,7 +211,7 @@ private fun DownloadCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Glyphs.of(r.category), r.category.folder, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(Plan.middle(r.fileName), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(Plan.middle(r.fileName, if (done) 26 else 24), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (done) size(r.totalBytes) else "${size(r.downloadedBytes)} of ${size(r.totalBytes)}",
                         style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1)

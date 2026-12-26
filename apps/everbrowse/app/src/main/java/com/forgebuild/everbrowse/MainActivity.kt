@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import com.forgebuild.everbrowse.app.Ads
+import com.forgebuild.everbrowse.app.NetworkState
 import com.forgebuild.everbrowse.app.Favicons
 import com.forgebuild.everbrowse.app.PageFeatures
 import com.forgebuild.everbrowse.app.originOf
@@ -262,9 +263,19 @@ class MainActivity : ComponentActivity() {
         super.onConfigurationChanged(newConfig)
     }
 
+    private val networkListener: (Boolean) -> Unit = { online ->
+        tabs.forEach { it.webView.setNetworkAvailable(online) }
+        parked.values.forEach { (list, _) -> list.forEach { it.webView.setNetworkAvailable(online) } }
+    }
+
     override fun onResume() {
         super.onResume()
         resumeCounter++
+    }
+
+    override fun onDestroy() {
+        NetworkState.removeListener(networkListener)
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -277,6 +288,7 @@ class MainActivity : ComponentActivity() {
         BrowserKeepAliveService.start(this)
 
         (application as EverBrowseApp).deleteDoomedProfiles()
+        NetworkState.addListener(this, networkListener)
         Ads.start(this)
         PageFeatures.ask = { origin, kind, answer -> asking = Ask(origin, kind, answer) }
         openWorkspace(data.profiles.active.takeIf { WebProfiles.supported })
@@ -642,6 +654,7 @@ class MainActivity : ComponentActivity() {
 
     private fun wireTab(tab: BrowserTab) {
         PageFeatures.attach(tab, tab.webView, data)
+        tab.webView.setNetworkAvailable(NetworkState.isOnline(this))
         tab.applyScale(data.settings.scale)
         blockServiceWorkers(tab.profileId)
         tab.webView.webViewClient = object : TrackingClient(tab) {
@@ -725,9 +738,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
-                tab.isLoading = false
-                tab.progress = 100
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                if (request?.isForMainFrame == true) {
+                    tab.isLoading = false
+                    tab.progress = 100
+                }
             }
         }
 

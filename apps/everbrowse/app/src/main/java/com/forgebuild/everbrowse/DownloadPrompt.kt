@@ -24,8 +24,8 @@ import kotlinx.coroutines.withContext
 private fun sizeOf(p: DownloadCoordinator.PendingDownload): Long = runCatching {
     if (!p.url.startsWith("http") || p.postBody != null) return -1
     val c = URL(p.url).openConnection() as HttpURLConnection
-    c.connectTimeout = 8000
-    c.readTimeout = 8000
+    c.connectTimeout = 15000
+    c.readTimeout = 15000
     c.setRequestProperty("Range", "bytes=0-0")
     p.userAgent?.let { c.setRequestProperty("User-Agent", it) }
     p.referer?.let { c.setRequestProperty("Referer", it) }

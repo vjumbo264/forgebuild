@@ -98,3 +98,20 @@
   - Home sites pin/remove, numbered duplicate download
 - Only failure: `ui_test.py` waited for exact text `"Tap Overwrite again"`, while the dialog text is `"Overwrite deletes the earlier file and its progress. Tap Overwrite again to confirm."`.
 - Fixes applied: exact text in `ui_test.py`; adblock on/off `TOTAL PSS` memory log; `PageFeatures` small icon switched to monochrome `ic_stat_everbrowse` + `DOMContentLoaded` fallback for `HIDE_SCRIPT`; added `host-frontend/index.html` placeholder per brief.
+
+## 2026-12-26 slow-network online/offline detection fix
+- Root causes:
+  1. `DownloadCoordinator.online()` checked only `cm.activeNetwork`, which can blink null during brief handovers or slow validation.
+  2. `MainActivity` never synced `ConnectivityManager` state to `webView.setNetworkAvailable(boolean)` across live/parked tabs, so websites' `navigator.onLine` / `online` / `offline` events disagreed with OS connectivity on slow/flaky links.
+  3. `MainActivity`'s deprecated 4-arg `onReceivedError` cleared `tab.isLoading` / `progress` on subresource errors (e.g. blocked ads or slow images) instead of checking `request.isForMainFrame`.
+  4. Short timeouts (`Suggest` 3s, `Favicons` 5s, `DownloadPrompt` size check 8s, `GoogleSession` 15s) made slow networks silently look offline.
+- Fix: added pure-Kotlin `core/NetworkPolicy.kt` (unit tested in `NetworkPolicyTest.kt`) + `app/NetworkState.kt` tracking all non-suspended `NET_CAPABILITY_INTERNET` networks (without requiring `NET_CAPABILITY_VALIDATED`, which lags/fails on slow links) with a 3s handover grace period on drop and immediate recovery; wired to `DownloadCoordinator`, `EverBrowseApp`, and all active/parked WebViews via `setNetworkAvailable`; upgraded `onReceivedError` to check `isForMainFrame`; bumped timeouts (7s/12s/15s/20s).
+
+## 2026-12-26 19:42 UTC run 51993785998 passed + screenshot review
+- BOTH `unit` and `device` passed 100% (including R8 smoke test + 8 screenshots on `everbrowse-screens`).
+- Measured ad blocker numbers (API 35 emulator): `adblock rules=192857 loadMs=3517`; `TOTAL PSS` with ad blocker ON = 236,747 KB (~231 MB) vs OFF = 239,766 KB (~234 MB); cold launch PSS = 80,992 KB (~79 MB).
+- Visual review of all 8 screenshots saved into `apps/everbrowse/reports/`:
+  - `active-dark.png`, `active-light.png`: 8-segment IDM bar, percentage, speed/ETA, paused, waiting-for-network, and failed states look sharp and compact.
+  - `empty-dark.png`, `empty-light.png`: clean empty state.
+  - `profiles-dark.png`, `profiles-light.png`: Guest separate, Ada (Last used • Active), Work (Used 3 days ago), Old account (Not used yet • Signed out).
+  - `done-dark.png`, `done-light.png`: caught real truncation bug — `a-very-long-report-nam...meeting...` cut off `.pdf` because `max=34` exceeded card column width. Fixed in `DownloadsScreen.kt` (`max=26` when done, `24` when active).

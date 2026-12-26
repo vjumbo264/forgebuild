@@ -1,5 +1,19 @@
 [
   {
+    "version": "19",
+    "items": [
+      "Chrome-style address bar with history, bookmarks, search suggestions and easy link editing",
+      "Home screen shows your own most visited sites with real icons, pinning and reordering",
+      "Websites now follow your light or dark theme with per-site darkening control",
+      "Website scale slider (50% to 200%) for comfortable layout sizing",
+      "Built-in ad blocker (EasyList, EasyPrivacy, annoyances) with global and per-site switches",
+      "Website notifications with per-site Allow/Block controls",
+      "Cleaner Profiles screen sorted by most recently used with relative dates",
+      "Full Downloads page with IDM-style segmented bar, category folders, download prompt, duplicate handling and link refresh",
+      "Better online/offline detection for slow or flaky networks"
+    ]
+  },
+  {
     "version": "18",
     "items": [
       "Back now returns through redirects and to the tab that opened a link",

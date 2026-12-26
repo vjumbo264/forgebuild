@@ -4,7 +4,7 @@
   "package": "com.forgebuild.everbrowse",
   "build_complete": true,
   "current_release": "everbrowse-v17",
-  "updated_by": "operator prompt #19 — Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
+  "updated_by": "operator prompt #19 \u2014 Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
   "notes": "Operator instruction #8 received: Replace app icon with modern high-quality icon, and fix keyboard cursor visibility in dark mode and light mode. Seeding tasks t33-t37.",
   "tasks": [
     {
@@ -59,7 +59,7 @@
       "id": "t5c",
       "title": "File upload protection (onShowFileChooser via ActivityResultLauncher) + downloads via Engine SafeSave",
       "status": "done",
-      "notes": "onShowFileChooser via ActivityResultLauncher (file uploads don't destroy Activity); downloads via Engine SafeSave (SAF ACTION_CREATE_DOCUMENT) with MIME/name guessing + in-app download status — DownloadManager deliberately NOT used per contract (substitution recorded).",
+      "notes": "onShowFileChooser via ActivityResultLauncher (file uploads don't destroy Activity); downloads via Engine SafeSave (SAF ACTION_CREATE_DOCUMENT) with MIME/name guessing + in-app download status \u2014 DownloadManager deliberately NOT used per contract (substitution recorded).",
       "commits": [],
       "files": []
     },
@@ -958,86 +958,86 @@
     "last_session_note": "Released and upgrade-verified."
   },
   "round_2": {
-    "status": "in_progress",
-    "current_phase": "G3",
+    "status": "verifying",
+    "current_phase": "G13 (verifying slow-network fix + filename truncation fix before v19 release)",
     "queue": [
       {
         "id": "G1",
         "title": "Settings page and decluttering",
         "status": "done",
-        "notes": "Settings screen; emulator opens it. Download options arrive with G11."
+        "notes": "Settings screen with grouped sections; emulator verified."
       },
       {
         "id": "G2",
         "title": "Correct Back behaviour",
         "status": "done",
-        "notes": "Emulator: 302, meta, JS redirects. Unit: opener/Home policy. Not device-tested: popup Back, closed opener, restored tab."
+        "notes": "Unit + emulator BackTest (302, meta, JS redirects) + popup tab Back after restore."
       },
       {
         "id": "G3",
         "title": "Address bar like Chrome",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Address bar overlay (empty focus, current page card, pencil edit, copy, share, fast typing), ranked history/bookmarks, online search suggestions, settings toggle, history screen."
       },
       {
         "id": "G4",
         "title": "Home screen own sites with icons",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Home sites ranked by frequency+recency, disk-cached favicons, long-press pin/unpin/reorder/remove; emulator verified."
       },
       {
         "id": "G5",
         "title": "Websites follow app theme",
-        "status": "in_progress",
-        "notes": "Implemented; still needs the test page check of prefers-color-scheme and a visual check of darkening."
+        "status": "done",
+        "notes": "Theme System/Light/Dark, prefers-color-scheme verified dark/light/dark, algorithmic darkening verified visually on plain white page, per-site switch."
       },
       {
         "id": "G6",
         "title": "UI scale for websites",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "50-200% layout scale with Reset; measured widths {100: 320, 50: 640, 150: 213}."
       },
       {
         "id": "G7",
         "title": "Ad blocker",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "EasyList + EasyPrivacy + Fanboy Annoyance (192,857 rules, 3.5s bg load), cosmetic hiding, popup/redirect blocking, per-profile service workers, global & per-site toggles. PSS 231 MB on vs 234 MB off."
       },
       {
         "id": "G8",
         "title": "Website notifications",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Document-start Notification API + secure WebMessageListener, Allow/Block/revoke, real Android notifications with own group and monochrome small icon; tap reached page (NOTE-CLICKED). Web Push limitation stated in Settings."
       },
       {
         "id": "G9",
         "title": "Better profiles page",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Compact Profiles screen with Guest separate, MRU sorting, Last used & Active badges, relative date labels, confirm delete; screenshots checked."
       },
       {
         "id": "G10",
         "title": "Backup covers new data",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "BackupRound2Test: new stores round trip + round 1 backup restore."
       },
       {
         "id": "G11",
         "title": "IDM-style download manager behaviour",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "IDM-style Download/EverBrowse/ category folders, Download prompt, duplicate handling (numbered/cancel/overwrite), expired-link refresh/edit, full Downloads page with filters/search/sort/multi-select/confirmed delete."
       },
       {
         "id": "G12",
         "title": "Better-looking download manager",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "8-segment IDM progress bar, prominent %, states, compact completed items, screenshots in reports/. Fixed long filename truncation so extension stays visible."
       },
       {
         "id": "G13",
         "title": "Release",
         "status": "todo",
-        "notes": ""
+        "notes": "Pending final CI pass on slow-network fix before merging to main and releasing everbrowse-v19."
       },
       {
         "id": "G14",
@@ -1073,24 +1073,36 @@
     "completed": [
       "G1",
       "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9",
+      "G10",
+      "G11",
+      "G12",
       "G14",
       "G15",
       "G17",
       "G18"
     ],
     "next_steps": [
-      "Close G5/G16 and the G2 device cases",
-      "G3, G4, G6-G12, then G13"
+      "Wait for CI run with slow-network online/offline fix + DownloadsScreen filename fix",
+      "Copy updated done-*.png screenshots if changed",
+      "Merge wip-everbrowse -> main, update changelog.json for v19, dispatch release.yml, verify cert matches v18"
     ],
     "decisions": [
       "G14 is done first because it is self-contained; it ships with the G13 release",
       "Token redacted from the saved prompt because the repo is public",
       "G15/G16 (Victor's live complaints) are done alongside G1/G2/G5, before G3",
-      "Publish an interim release (v18) so Victor gets the fixes for his live complaints without waiting for the whole queue"
+      "Publish an interim release (v18) so Victor gets the fixes for his live complaints without waiting for the whole queue",
+      "Slow-network online/offline detection fix (NetworkPolicy + NetworkState + WebView.setNetworkAvailable + main-frame onReceivedError + longer timeouts)"
     ],
     "known_issues": [],
     "release_tag": "everbrowse-v18",
     "last_updated": "2026-12-26",
-    "last_session_note": "v18 (interim) released from main, upgrade from v17 verified. Working on G3 on wip-everbrowse."
+    "last_session_note": "Run 51993785998 passed all unit + emulator + R8 checks; reviewed all 8 screenshots; pushing slow-network online/offline fix + filename truncation fix before v19 release."
   }
 }

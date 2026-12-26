@@ -2,6 +2,7 @@ package com.forgebuild.everbrowse
 
 import android.app.Application
 import com.forgebuild.everbrowse.app.BrowserData
+import com.forgebuild.everbrowse.app.NetworkState
 import com.forgebuild.everbrowse.app.WebProfiles
 import com.forgebuild.everbrowse.core.backup.RestoreSwap
 import java.io.File
@@ -13,6 +14,7 @@ class EverBrowseApp : Application() {
         super.onCreate()
         // Before any WebView or cookie call: move a verified restore into place.
         RestoreSwap.applyIfReady(dataDir, File(filesDir, "restore-staging"))
+        NetworkState.start(this)
     }
 
     private var cleaned = false

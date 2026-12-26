@@ -7,8 +7,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -23,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
+import com.forgebuild.everbrowse.app.NetworkState
 import com.forgebuild.everbrowse.app.WebProfiles
 import com.forgebuild.everbrowse.core.download.Category
 import com.forgebuild.everbrowse.core.download.Plan
@@ -162,11 +161,7 @@ object DownloadCoordinator {
         f.outputStream().use { p.store(it, null) }
     }
 
-    private fun online(): Boolean {
-        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
+    private fun online(): Boolean = NetworkState.isOnline(app)
 
     private fun apply(task: DownloadTask) {
         val engine = engine ?: return

@@ -500,6 +500,12 @@ mem_off = next((l.strip() for l in adb("shell", "dumpsys", "meminfo", PKG).split
 print("NOTE adblock-off memory:", mem_off)
 passed("global ad blocker switch off")
 
+# Website sees navigator.onLine accurately while connected.
+page("online.html", '<p id="on" style="font-size:40px"></p><script>on.textContent=navigator.onLine?"NET-ONLINE":"NET-OFFLINE"</script>')
+view("online.html")
+wait("NET-ONLINE")
+passed("website sees navigator.onLine=true")
+
 # Notifications: revoke in Settings, then block.
 settings_json('{}')
 restart()
