@@ -10,6 +10,8 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** Filter lists: downloaded at run time, refreshed every four days, last good copy kept. */
@@ -23,6 +25,8 @@ object Ads {
     @Volatile var engine: Adblock = Adblock.of(emptySequence())
         private set
     @Volatile private var started = false
+    /** Open once the copy on disk has been read, so a cold start's first page is filtered too. */
+    private val ready = CountDownLatch(1)
 
     fun start(context: Context) {
         if (started) return
@@ -30,6 +34,8 @@ object Ads {
         val dir = File(context.filesDir, "adblock").apply { mkdirs() }
         thread(name = "adblock", priority = Thread.NORM_PRIORITY - 1) {
             load(dir)
+            // With no copy on disk there is nothing to wait for.
+            ready.countDown()
             var changed = false
             LISTS.forEach { (name, address) ->
                 val file = File(dir, name)
@@ -56,7 +62,7 @@ object Ads {
         connection.readTimeout = 30_000
         val part = File(target.path + ".part")
         try {
-            require(connection.responseCode == 200)
+            require(connection.responseCode == 200) { "HTTP ${connection.responseCode}" }
             connection.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
         } finally {
             connection.disconnect()
@@ -64,7 +70,7 @@ object Ads {
         require(part.length() > 10_000 && part.bufferedReader().use { it.readLine().orEmpty() }.startsWith("["))
         check(part.renameTo(target))
         true
-    }.getOrDefault(false)
+    }.onFailure { Log.w("EVTEST", "adblock fetch failed $address: $it") }.getOrDefault(false)
 
     private fun empty() = WebResourceResponse("text/plain", "utf-8", 200, "OK",
         mapOf("Access-Control-Allow-Origin" to "*"), ByteArrayInputStream(ByteArray(0)))
@@ -72,6 +78,8 @@ object Ads {
     /** Runs on WebView's network threads. */
     fun intercept(request: WebResourceRequest, page: String): WebResourceResponse? {
         if (request.isForMainFrame) return null
+        // Network threads only; the main thread never waits here.
+        ready.await(5, TimeUnit.SECONDS)
         val url = request.url.toString()
         val type = Adblock.classify(url, request.requestHeaders["Accept"].orEmpty(), false)
         return if (engine.blocks(url, page, type)) empty() else null
