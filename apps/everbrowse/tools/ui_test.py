@@ -371,6 +371,8 @@ view("ads.html")
 wait("AD-STOPPED")
 if find("AD-TEXT"):
     sys.exit("Error: ad element not hidden")
+mem_on = next((l.strip() for l in adb("shell", "dumpsys", "meminfo", PKG).splitlines() if "TOTAL PSS" in l), "unknown")
+print("NOTE adblock-on memory:", mem_on)
 passed("ad script blocked and element hidden")
 tap("Menu and tabs")
 tap("Disable ad blocker for this site")
@@ -457,7 +459,7 @@ if "evtest (3)" in files():
 view("evtest.bin")
 wait("Overwrite")
 tap("Overwrite")
-wait("Tap Overwrite again")
+wait("Overwrite deletes the earlier file and its progress. Tap Overwrite again to confirm.")
 tap("Overwrite")
 time.sleep(8)
 for _ in range(60):
@@ -494,6 +496,8 @@ settings_json('{"adblock":false}')
 view("ads.html")
 wait("AD-RAN")
 wait("AD-TEXT")
+mem_off = next((l.strip() for l in adb("shell", "dumpsys", "meminfo", PKG).splitlines() if "TOTAL PSS" in l), "unknown")
+print("NOTE adblock-off memory:", mem_off)
 passed("global ad blocker switch off")
 
 # Notifications: revoke in Settings, then block.

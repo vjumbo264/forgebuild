@@ -38,7 +38,11 @@ object PageFeatures {
             var css = window.EverBrowseAds && EverBrowseAds.css(location.hostname);
             if (!css) return;
             var s = document.createElement('style'); s.textContent = css;
-            (document.head || document.documentElement).appendChild(s);
+            var host = document.head || document.documentElement;
+            if (host) host.appendChild(s);
+            else document.addEventListener('DOMContentLoaded', function () {
+              (document.head || document.documentElement).appendChild(s);
+            }, {once: true});
           } catch (e) {}
         })();"""
 
@@ -144,7 +148,7 @@ object PageFeatures {
         val open = Intent(context, MainActivity::class.java).setData(Uri.parse("ebnote:" + Uri.encode(key)))
             .putExtra("eb_note", key).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val builder = NotificationCompat.Builder(context, "web")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_everbrowse)
             .setContentTitle(title.take(120)).setContentText(body.take(400))
             .setSubText(hostOf(origin))
             .setLargeIcon(Favicons.load(context, hostOf(origin)))

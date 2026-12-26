@@ -87,3 +87,14 @@
 - Screen-awake fix held: all checks up to the tap passed.
 - The shade showed one EverBrowse group of 4; tapping the title opened the app with no data (group summary), not the website notification.
 - Decision: each website notification gets its own group so its tap reaches the page. Awaiting CI.
+
+## 2026-12-26 18:55 UTC run 51989117992 result
+- Unit job passed. Device job passed ALL checks up to duplicate overwrite, including:
+  - Back (meta, JS, server, plain, link-opened tab, opener after restart)
+  - Theme (`prefers-color-scheme` dark/light/dark; plain white page darkened in dark mode)
+  - Scale widths {100: 320, 50: 640, 150: 213}
+  - Ad blocker: `adblock rules=192848 loadMs=3159`, script blocked + element hidden + per-site off
+  - Website notifications: shown AND tap reached the page (`NOTE-CLICKED`, own-group fix worked!)
+  - Home sites pin/remove, numbered duplicate download
+- Only failure: `ui_test.py` waited for exact text `"Tap Overwrite again"`, while the dialog text is `"Overwrite deletes the earlier file and its progress. Tap Overwrite again to confirm."`.
+- Fixes applied: exact text in `ui_test.py`; adblock on/off `TOTAL PSS` memory log; `PageFeatures` small icon switched to monochrome `ic_stat_everbrowse` + `DOMContentLoaded` fallback for `HIDE_SCRIPT`; added `host-frontend/index.html` placeholder per brief.
