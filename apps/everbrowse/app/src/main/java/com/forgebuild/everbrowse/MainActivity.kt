@@ -1255,6 +1255,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        android.util.Log.i("EVTEST", "note newIntent data=${intent.data} extra=${intent.getStringExtra("eb_note")}")
         openIntent(intent)
         openNote(intent)
     }

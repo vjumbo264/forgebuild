@@ -394,7 +394,17 @@ if "EVNOTE-TITLE" not in adb("shell", "dumpsys", "notification", "--noredact"):
     sys.exit("Error: notification not posted")
 passed("website notification shown")
 adb("shell", "cmd", "statusbar", "expand-notifications")
+wait("EVNOTE-TITLE")
+time.sleep(3)  # let the shade finish animating before reading the position
+shade = screen()
+at = find("EVNOTE-TITLE")
+print("NOTE shade tap at", at, " | ".join(re.findall(r'(?:text|content-desc)="([^"]+)"', shade))[:500], flush=True)
 tap("EVNOTE-TITLE")
+time.sleep(3)
+print("NOTE after tap:", " | ".join(re.findall(r'(?:text|content-desc)="([^"]+)"', screen()))[:500], flush=True)
+for line in adb("logcat", "-d").splitlines():
+    if "ebnote" in line or ("note " in line and "EVTEST" in line) or "Background activity" in line:
+        print("NOTE log", line[:600], flush=True)
 for _ in range(10):
     if find("NOTE-CLICKED"):
         break
