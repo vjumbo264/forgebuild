@@ -6,7 +6,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 PKG = "com.forgebuild.everbrowse"
 
 def adb(*a):
-    return subprocess.run(["adb", *a], capture_output=True, text=True).stdout
+    return subprocess.run(["adb", *a], capture_output=True, text=True, errors="replace").stdout
 
 def screen():
     adb("shell", "uiautomator", "dump", "/data/local/tmp/ui.xml")
