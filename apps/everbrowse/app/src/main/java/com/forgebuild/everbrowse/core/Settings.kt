@@ -23,6 +23,27 @@ class Settings(private val file: File) {
         @Synchronized get() = values.bool("darkenUnsupported", true)
         @Synchronized set(v) { values["darkenUnsupported"] = v; save() }
 
+    var adblock: Boolean
+        @Synchronized get() = values.bool("adblock", true)
+        @Synchronized set(v) { values["adblock"] = v; save() }
+
+    /** Website scale in percent. */
+    var scale: Int
+        @Synchronized get() = Viewport.clamp((values["scale"] as? Number)?.toInt() ?: 100)
+        @Synchronized set(v) { values["scale"] = Viewport.clamp(v); save() }
+
+    @Synchronized fun adblockOn(host: String) = adblock && host !in set("noAdblock")
+
+    @Synchronized fun setAdblockOn(host: String, on: Boolean) = member("noAdblock", host, !on)
+
+    private fun set(key: String) = (values[key] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
+
+    private fun member(key: String, host: String, present: Boolean) {
+        if (host.isBlank()) return
+        values[key] = (if (present) set(key) + host else set(key) - host).sorted()
+        save()
+    }
+
     @Synchronized fun darkenAllowed(host: String) = darkenUnsupported && host !in noDarken()
 
     @Synchronized fun setDarkenAllowed(host: String, allowed: Boolean) {

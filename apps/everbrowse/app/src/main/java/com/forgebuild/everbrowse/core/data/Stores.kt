@@ -27,6 +27,8 @@ data class BrowserProfile(
     val name: String,
     val avatar: String,
     val needsLogin: Boolean = false,
+    /** When the profile was last entered; 0 if never recorded. */
+    val lastUsed: Long = 0,
 )
 
 private fun readObject(file: File): Map<String, Any?>? =
@@ -129,7 +131,7 @@ class ProfileRegistry(private val file: File) {
                 profiles.add(
                     BrowserProfile(
                         it.str("id"), it.str("accountId"), it.str("email"), it.str("name"), it.str("avatar"),
-                        it.bool("needsLogin"),
+                        it.bool("needsLogin"), (it["lastUsed"] as? Number)?.toLong() ?: 0,
                     ),
                 )
             }
@@ -159,7 +161,12 @@ class ProfileRegistry(private val file: File) {
         if (i >= 0 && profiles[i] != profile) { profiles[i] = profile; save() }
     }
 
-    @Synchronized fun activate(id: String?) {
+    /** Most recently used first; never-used profiles last. */
+    @Synchronized fun recent(): List<BrowserProfile> = profiles.sortedByDescending { it.lastUsed }
+
+    @Synchronized fun activate(id: String?, now: Long = System.currentTimeMillis()) {
+        // Stamp both the profile being left and the one being entered.
+        for (i in profiles.indices) if (profiles[i].id == id || profiles[i].id == active) profiles[i] = profiles[i].copy(lastUsed = now)
         active = id?.takeIf { wanted -> profiles.any { it.id == wanted } }
         save()
     }
@@ -186,7 +193,7 @@ class ProfileRegistry(private val file: File) {
                 "profiles" to profiles.map {
                     mapOf(
                         "id" to it.id, "accountId" to it.accountId, "email" to it.email, "name" to it.name,
-                        "avatar" to it.avatar, "needsLogin" to it.needsLogin,
+                        "avatar" to it.avatar, "needsLogin" to it.needsLogin, "lastUsed" to it.lastUsed,
                     )
                 },
             ),
