@@ -15,6 +15,7 @@ import com.forgebuild.everbrowse.core.Adblock
 import com.forgebuild.everbrowse.core.hostOf
 import com.forgebuild.everbrowse.core.download.Plan
 import android.Manifest
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.forgebuild.everbrowse.app.BackupManager
 import com.forgebuild.everbrowse.app.GoogleSession
 import com.forgebuild.everbrowse.app.WebProfiles
@@ -163,7 +164,17 @@ class MainActivity : ComponentActivity() {
     private var attachTo by mutableStateOf<Pair<DownloadRecord, DownloadCoordinator.PendingDownload>?>(null)
     private var startedName by mutableStateOf<String?>(null)
     private class Ask(val origin: String, val kind: SitePerms.Kind, val answer: (Boolean) -> Unit)
-    private var asking by mutableStateOf<Ask?>(null)
+    private val asks = mutableStateListOf<Ask>()
+    private val access = SiteAccess(this)
+    private var captureUri: Uri? = null
+    private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = captureUri
+        captureUri = null
+        val cb = filePathCallback ?: return@registerForActivityResult
+        filePathCallback = null
+        val shot = result.data?.data ?: uri
+        cb.onReceiveValue(if (result.resultCode == RESULT_OK && shot != null) arrayOf(shot) else null)
+    }
 
     // ---- profiles ----
     private val data by lazy { (application as EverBrowseApp).data }
@@ -279,6 +290,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Fades out as soon as the first frame is ready: startup never waits for the animation.
+        installSplashScreen().setOnExitAnimationListener { splash ->
+            splash.view.animate().alpha(0f).setDuration(150).withEndAction { splash.remove() }
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         themeChoice = data.settings.theme
@@ -455,18 +470,17 @@ class MainActivity : ComponentActivity() {
 
                         Panels()
 
-                        asking?.let { a ->
+                        asks.firstOrNull()?.let { a ->
                             fun reply(yes: Boolean) {
-                                asking = null; a.answer(yes); dataVersion++
+                                // The same question asked twice gets one answer.
+                                val same = asks.filter { it.origin == a.origin && it.kind == a.kind }
+                                asks.removeAll(same)
+                                same.forEach { it.answer(yes) }
+                                dataVersion++
                                 if (yes && a.kind == SitePerms.Kind.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33)
                                     requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
                             }
-                            androidx.compose.material3.AlertDialog(
-                                onDismissRequest = { reply(false) },
-                                title = { Text(Uri.parse(a.origin).host.orEmpty()) },
-                                text = { Text("Allow this site to use " + a.kind.name.lowercase() + "?") },
-                                confirmButton = { androidx.compose.material3.TextButton(onClick = { reply(true) }) { Text("Allow") } },
-                                dismissButton = { androidx.compose.material3.TextButton(onClick = { reply(false) }) { Text("Block") } })
+                            SitePermissionDialog(Uri.parse(a.origin).host.orEmpty(), a.kind, ::reply)
                         }
 
                         if (showOnboarding) {
@@ -601,10 +615,36 @@ class MainActivity : ComponentActivity() {
         persist()
     }
 
+    private fun chooseFile(params: WebChromeClient.FileChooserParams): Boolean {
+        val intent = params.createIntent()
+        if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        return runCatching { fileChooserLauncher.launch(intent) }.onFailure {
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
+        }.isSuccess
+    }
+
+    /** A page's "take a photo / record a video" input. */
+    private fun capture(types: String) {
+        val video = types.contains("video")
+        val file = java.io.File(java.io.File(cacheDir, "capture").apply { mkdirs() },
+            "capture-${System.currentTimeMillis()}" + if (video) ".mp4" else ".jpg")
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        captureUri = uri
+        val intent = Intent(if (video) android.provider.MediaStore.ACTION_VIDEO_CAPTURE else android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+            .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = android.content.ClipData.newRawUri("capture", uri)
+        runCatching { captureLauncher.launch(intent) }.onFailure {
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
+        }
+    }
+
     private fun sitePermission(origin: String, kind: SitePerms.Kind, done: (Boolean) -> Unit) {
         val known = data.permissions.get(origin, kind)
         if (known != null) done(known)
-        else asking = Ask(origin, kind) { data.permissions.set(origin, kind, it); done(it) }
+        else asks.add(Ask(origin, kind) { data.permissions.set(origin, kind, it); done(it) })
     }
 
     private val guardedWorkers = HashSet<String>()
@@ -768,16 +808,28 @@ class MainActivity : ComponentActivity() {
 
             override fun onPermissionRequest(request: PermissionRequest) {
                 val origin = originOf(request.origin.toString())
-                val kinds = request.resources.mapNotNull {
+                val granted = ArrayList<String>()
+                // Protected media is what paid video players need; it exposes no sensor.
+                if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID in request.resources)
+                    granted.add(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)
+                val wanted = request.resources.mapNotNull {
                     when (it) {
-                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> SitePerms.Kind.CAMERA
-                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> SitePerms.Kind.MICROPHONE
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> it to SitePerms.Kind.CAMERA
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> it to SitePerms.Kind.MICROPHONE
                         else -> null
                     }
                 }
                 fun next(i: Int) {
-                    if (i == kinds.size) { request.grant(request.resources); return }
-                    sitePermission(origin, kinds[i]) { if (it) next(i + 1) else request.deny() }
+                    if (i == wanted.size) {
+                        // The page may have withdrawn the request while we were asking.
+                        runCatching { if (granted.isEmpty()) request.deny() else request.grant(granted.toTypedArray()) }
+                        return
+                    }
+                    val (resource, kind) = wanted[i]
+                    sitePermission(origin, kind) { yes ->
+                        if (!yes) next(i + 1)
+                        else access.need(kind) { ok -> if (ok) granted.add(resource); next(i + 1) }
+                    }
                 }
                 next(0)
             }
@@ -786,7 +838,10 @@ class MainActivity : ComponentActivity() {
                 origin: String?,
                 callback: GeolocationPermissions.Callback?
             ) {
-                sitePermission(originOf(origin.orEmpty()), SitePerms.Kind.LOCATION) { callback?.invoke(origin, it, false) }
+                sitePermission(originOf(origin.orEmpty()), SitePerms.Kind.LOCATION) { yes ->
+                    if (!yes) callback?.invoke(origin, false, false)
+                    else access.need(SitePerms.Kind.LOCATION) { callback?.invoke(origin, it, false) }
+                }
             }
 
             override fun onReceivedIcon(view: WebView, icon: Bitmap) {
@@ -882,14 +937,12 @@ class MainActivity : ComponentActivity() {
             ): Boolean {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
-                val intent = fileChooserParams.createIntent()
-                return try {
-                    fileChooserLauncher.launch(intent)
-                    true
-                } catch (e: Exception) {
-                    this@MainActivity.filePathCallback = null
-                    false
+                val types = fileChooserParams.acceptTypes.joinToString(",")
+                if (fileChooserParams.isCaptureEnabled) {
+                    access.need(SitePerms.Kind.CAMERA) { ok -> if (ok) capture(types) else chooseFile(fileChooserParams) }
+                    return true
                 }
+                return chooseFile(fileChooserParams)
             }
         }
 

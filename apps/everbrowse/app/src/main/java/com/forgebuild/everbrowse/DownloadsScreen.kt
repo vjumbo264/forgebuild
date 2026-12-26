@@ -1,7 +1,6 @@
 package com.forgebuild.everbrowse
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -13,15 +12,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.forgebuild.engine.ui.icons.EngineIcons
 import com.forgebuild.everbrowse.core.download.Category
 import com.forgebuild.everbrowse.core.download.Plan
+import com.forgebuild.everbrowse.core.download.Link
+import com.forgebuild.everbrowse.ui.*
 
 private enum class Filter(val label: String) { ALL("All"), ACTIVE("Downloading"), DONE("Completed"), FAILED("Failed") }
 private enum class Sort(val label: String) { NEWEST("Newest"), NAME("Name"), SIZE("Size") }
@@ -104,13 +102,9 @@ fun DownloadsScreen(
                 }
             }
             if (shown.isEmpty()) {
-                Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                    Icon(EngineIcons.Download, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(12.dp))
-                    Text(if (records.isEmpty()) "No downloads yet" else "Nothing matches", style = MaterialTheme.typography.titleMedium)
-                    Text("Files you download will show up here.", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                EmptyState(EngineIcons.Download, if (records.isEmpty()) "No downloads yet" else "Nothing matches",
+                    if (records.isEmpty()) "Files you download will show up here." else "Try another filter or search.",
+                    Modifier.fillMaxSize())
             } else LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(shown, key = { it.id }) { r ->
@@ -142,20 +136,12 @@ fun DownloadsScreen(
             })
     }
     cancelling?.let { r ->
-        AlertDialog(
-            onDismissRequest = { cancelling = null },
-            title = { Text("Cancel this download?") },
-            text = { Text("The part already downloaded is deleted.") },
-            confirmButton = { TextButton(onClick = { DownloadCoordinator.cancelDownload(context, r.id); cancelling = null }) { Text("Cancel download") } },
-            dismissButton = { TextButton(onClick = { cancelling = null }) { Text("Keep") } })
+        AppDialog("Cancel this download?", "The part already downloaded is deleted.", "Cancel download",
+            { DownloadCoordinator.cancelDownload(context, r.id); cancelling = null }, { cancelling = null }, destructive = true)
     }
     restarting?.let { r ->
-        AlertDialog(
-            onDismissRequest = { restarting = null },
-            title = { Text("Start over?") },
-            text = { Text("The part already downloaded is deleted and the file is fetched again.") },
-            confirmButton = { TextButton(onClick = { DownloadCoordinator.restart(context, r.id); restarting = null }) { Text("Start over") } },
-            dismissButton = { TextButton(onClick = { restarting = null }) { Text("Keep") } })
+        AppDialog("Start over?", "The part already downloaded is deleted and the file is fetched again.", "Start over",
+            { DownloadCoordinator.restart(context, r.id); restarting = null }, { restarting = null }, destructive = true)
     }
     editing?.let { r ->
         var url by remember(r.id) { mutableStateOf(r.url) }
@@ -230,12 +216,14 @@ private fun DownloadCard(
                 }
             }
             if (!done) {
-                SegmentBar(r, Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp).height(8.dp))
+                ConnectionBar(r.parts, r.progress, r.status == DownloadStatus.FAILED,
+                    Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp).height(20.dp))
                 val state = when {
                     r.needsLink -> "Link expired"
                     r.status == DownloadStatus.FAILED -> "Failed: ${r.errorMessage ?: "unknown error"}"
                     r.status == DownloadStatus.PAUSED -> "Paused"
                     r.waitingNetwork -> "Waiting for network"
+                    r.retrying -> "Retrying: " + (r.retryReason ?: "the connection closed")
                     r.status == DownloadStatus.PENDING -> "Queued"
                     else -> r.detail().ifEmpty { "Connecting" }
                 }
@@ -248,27 +236,25 @@ private fun DownloadCard(
                 if (r.status == DownloadStatus.FAILED) TextButton(onClick = onRestart) { Text("Restart") }
                 TextButton(onClick = onDelete) { Text("Delete") }
             }
-            if (details && !done) r.parts.forEachIndexed { i, p ->
-                Text("Connection ${i + 1}: ${(p.fill * 100).toInt()}% of ${size((p.length * r.totalBytes).toLong())}",
-                    style = MaterialTheme.typography.labelSmall, color = muted)
+            if (!done && r.parts.isNotEmpty()) TextButton(onClick = { details = !details }) {
+                Text(if (details) "Hide connections" else "Connections (${r.parts.count { it.link != Link.IDLE }} active)")
             }
-        }
-    }
-}
-
-/** IDM-style bar: every part drawn where it sits in the file, so splits simply appear. */
-@Composable
-private fun SegmentBar(r: DownloadRecord, modifier: Modifier) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val fill = if (r.status == DownloadStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    val line = MaterialTheme.colorScheme.outline
-    val parts = r.parts
-    Canvas(modifier) {
-        drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2))
-        if (parts.isEmpty()) drawRect(fill, size = Size(size.width * r.progress, size.height))
-        parts.forEach { p ->
-            drawRect(fill, Offset(size.width * p.start, 0f), Size(size.width * p.length * p.fill, size.height))
-            if (p.start > 0f) drawRect(line, Offset(size.width * p.start, 0f), Size(1.dp.toPx(), size.height))
+            if (details && !done) r.parts.sortedBy { it.start }.forEachIndexed { i, p ->
+                val doing = when {
+                    p.fill >= 1f -> "Done"
+                    !r.running -> "Stopped"
+                    p.link == Link.CONNECTING -> "Connecting"
+                    p.link == Link.RECEIVING -> "Receiving"
+                    p.link == Link.RETRYING -> "Retrying"
+                    else -> "Waiting"
+                }
+                Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 4.dp)) {
+                    Text("Part ${i + 1}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    Text("${(p.fill * 100).toInt()}% of ${size((p.length * r.totalBytes).toLong())}",
+                        Modifier.weight(2f), style = MaterialTheme.typography.labelMedium, color = muted)
+                    Text(doing, style = MaterialTheme.typography.labelMedium, color = muted)
+                }
+            }
         }
     }
 }

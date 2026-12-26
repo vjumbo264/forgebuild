@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.forgebuild.engine.ui.icons.EngineIcons
 import com.forgebuild.everbrowse.app.Favicons
 import com.forgebuild.everbrowse.core.Site
+import com.forgebuild.everbrowse.ui.*
 
 @Composable
 fun HomePageView(
@@ -64,17 +65,21 @@ fun HomePageView(
                     }
                 }
             }
-            if (sites.isEmpty()) Text("Sites you visit will appear here.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            sites.chunked(4).forEach { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEach { site ->
-                        Box(Modifier.weight(1f)) { Tile(site, onSearch, onPin, onUnpin, onMove, onRemove) }
+            if (sites.isEmpty()) EmptyState(EngineIcons.Search, "Nothing here yet", "Sites you visit will appear here.")
+            else Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = MaterialTheme.shapes.large) {
+                Column(Modifier.padding(8.dp)) {
+                    sites.chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEach { site ->
+                                Box(Modifier.weight(1f)) { Tile(site, onSearch, onPin, onUnpin, onMove, onRemove) }
+                            }
+                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            if (needsKeepAliveSetup) TextButton(onClick = onOpenKeepAlive) { Text("Finish background setup") }
+            if (needsKeepAliveSetup) FilledTonalButton(onClick = onOpenKeepAlive) { Text("Finish background setup") }
         }
     }
 }
