@@ -1,35 +1,18 @@
 package com.forgebuild.everbrowse
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.forgebuild.everbrowse.ui.SwitchItem
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +54,9 @@ fun TabsDrawerSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = s.md, vertical = s.lg),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = s.sm, vertical = s.sm),
             verticalArrangement = Arrangement.spacedBy(s.sm)
         ) {
             // --- Header: Title + Tab Count Badge + Close Button ---
@@ -121,134 +106,11 @@ fun TabsDrawerSheet(
                 }
             }
 
-            // --- Add Tab Prominent Pill Button ---
-            Button(
-                onClick = onNewTab,
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large
-            ) {
+            FilledTonalButton(onClick = onNewTab, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Icon(EngineIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(s.xs))
-                Text("New Tab", style = MaterialTheme.typography.labelLarge)
+                Text("New Tab")
             }
-
-            // --- Downloads Modern Action Card ---
-            val activeDownloadsCount = DownloadCoordinator.activeCount
-            val totalDownloadsCount = DownloadCoordinator.downloads.size
-            Card(
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = if (activeDownloadsCount > 0) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    }
-                ),
-                onClick = onOpenDownloads,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = s.sm, vertical = s.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = EngineIcons.Download,
-                        contentDescription = null,
-                        tint = if (activeDownloadsCount > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(s.xs))
-                    Text(
-                        text = "Downloads",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = if (activeDownloadsCount > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (activeDownloadsCount > 0) {
-                        Badge(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ) {
-                            Text(
-                                text = "$activeDownloadsCount downloading",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    } else if (totalDownloadsCount > 0) {
-                        Text(
-                            text = "$totalDownloadsCount",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // --- Desktop Site Mode Modern Toggle Card ---
-            Card(
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isDesktop) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    }
-                ),
-                onClick = onToggleDesktopMode,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = s.sm, vertical = s.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = EngineIcons.DesktopWindows,
-                        contentDescription = null,
-                        tint = if (isDesktop) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(s.xs))
-                    Text(
-                        text = "Desktop Site",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = if (isDesktop) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(
-                        checked = isDesktop,
-                        onCheckedChange = { onToggleDesktopMode() },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.primary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    )
-                }
-            }
-
-            if (adblockSite != null) {
-                Row(Modifier.fillMaxWidth().clickable { onToggleAdblock() }.padding(horizontal = s.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Disable ad blocker for this site", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                    Switch(checked = !adblockSite, onCheckedChange = { onToggleAdblock() })
-                }
-            }
-            if (darkenSite != null) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = s.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Darken this site", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                    Switch(checked = darkenSite, onCheckedChange = { onToggleDarken() })
-                }
-            }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = s.xxs),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
 
             // --- Tab List with Generous Rounded Cards ---
             LazyColumn(
@@ -320,7 +182,7 @@ fun TabsDrawerSheet(
                             }
                             IconButton(
                                 onClick = { onCloseTab(index) },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = EngineIcons.Close,
@@ -334,32 +196,30 @@ fun TabsDrawerSheet(
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = s.xxs),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-
-            // --- Profiles, library and backup ---
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { onOpenPanel(Panel.PROFILES) }) { Text("Profiles") }
-                TextButton(onClick = { onOpenPanel(Panel.LIBRARY) }) { Text("Bookmarks") }
-                TextButton(onClick = onOpenSettings) { Text("Settings") }
+            if (tabs.size > 1) TextButton(onClick = onCloseAllTabs, modifier = Modifier.align(Alignment.End)) {
+                Text("Close Others")
             }
-
-            // --- Footer Utilities ---
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (tabs.size > 1) {
-                    TextButton(onClick = onCloseAllTabs) {
-                        Icon(EngineIcons.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(s.xxs))
-                        Text("Close Others", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
+            HorizontalDivider()
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(s.xs)) {
+                FilterChip(isDesktop, onToggleDesktopMode, { Text("Desktop site") })
+                if (darkenSite != null) FilterChip(darkenSite, onToggleDarken, { Text("Darken site") })
+            }
+            if (adblockSite != null) SwitchItem("Disable ad blocker for this site", null, !adblockSite) { onToggleAdblock() }
+            Row(Modifier.fillMaxWidth()) {
+                MenuAction(EngineIcons.Download, "Downloads", Modifier.weight(1f), onOpenDownloads)
+                MenuAction(EngineIcons.Folder, "Bookmarks", Modifier.weight(1f)) { onOpenPanel(Panel.LIBRARY) }
+                MenuAction(EngineIcons.Security, "Profiles", Modifier.weight(1f)) { onOpenPanel(Panel.PROFILES) }
+                MenuAction(EngineIcons.Settings, "Settings", Modifier.weight(1f), onOpenSettings)
             }
         }
+    }
+}
+
+@Composable
+private fun MenuAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }

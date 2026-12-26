@@ -2,7 +2,10 @@ package com.forgebuild.everbrowse
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,36 +70,44 @@ fun DownloadsScreen(
     val chosen = records.filter { it.id in selected }
     fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
 
-    BackHandler { if (selected.isNotEmpty()) selected = emptySet() else onClose() }
+    var searching by remember { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(false) }
+    BackHandler {
+        when {
+            selected.isNotEmpty() -> selected = emptySet()
+            searching -> { searching = false; search = "" }
+            else -> onClose()
+        }
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (selected.isEmpty()) {
                     IconButton(onClick = onClose) { Icon(EngineIcons.ArrowBack, "Back") }
-                    Text("Downloads", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { sort = Sort.entries[(sort.ordinal + 1) % Sort.entries.size] }) { Text("Sort: ${sort.label}") }
+                    Text("Downloads", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                    IconButton(onClick = { searching = !searching; if (!searching) search = "" }) {
+                        Icon(EngineIcons.Search, "Search downloads")
+                    }
+                    Box {
+                        IconButton(onClick = { sorting = true }) { Icon(Glyphs.Sort, "Sort by ${sort.label}") }
+                        DropdownMenu(sorting, { sorting = false }) {
+                            Sort.entries.forEach { o ->
+                                DropdownMenuItem(text = { Text(o.label) }, onClick = { sort = o; sorting = false },
+                                    trailingIcon = { RadioButton(sort == o, null) })
+                            }
+                        }
+                    }
                     IconButton(onClick = { DownloadCoordinator.openDownloadsFolder(context) }) { Icon(EngineIcons.Folder, "Open folder") }
                 } else {
                     IconButton(onClick = { selected = emptySet() }) { Icon(EngineIcons.Close, "Clear selection") }
-                    Text("${selected.size} selected", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("${selected.size} selected", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     TextButton(onClick = { selected = shown.map { it.id }.toSet() }) { Text("Select all") }
                 }
             }
-            if (selected.isNotEmpty()) Row(Modifier.padding(horizontal = 8.dp)) {
-                TextButton(onClick = { chosen.filter { it.running }.forEach { DownloadCoordinator.pauseDownload(context, it.id) } }) { Text("Pause") }
-                TextButton(onClick = {
-                    chosen.filter { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }
-                        .forEach { DownloadCoordinator.resumeDownload(context, it.id) }
-                }) { Text("Resume") }
-                TextButton(onClick = {
-                    DownloadCoordinator.shareFiles(context, chosen.filter { it.status == DownloadStatus.COMPLETED })
-                }) { Text("Share") }
-                TextButton(onClick = { deleting = chosen }) { Text("Delete") }
-            }
-            OutlinedTextField(search, { search = it }, placeholder = { Text("Search downloads") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            Chips { Filter.entries.forEach { f -> FilterChip(filter == f, { filter = f }, { Text(f.label) }) } }
+            if (searching) OutlinedTextField(search, { search = it }, placeholder = { Text("Search downloads") }, singleLine = true,
+                shape = CircleShape, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             Chips {
+                Filter.entries.forEach { f -> FilterChip(filter == f, { filter = f }, { Text(f.label) }) }
                 Category.entries.forEach { c ->
                     FilterChip(category == c, { category = if (category == c) null else c }, { Text(c.folder) })
                 }
@@ -104,13 +115,28 @@ fun DownloadsScreen(
             if (shown.isEmpty()) {
                 EmptyState(EngineIcons.Download, if (records.isEmpty()) "No downloads yet" else "Nothing matches",
                     if (records.isEmpty()) "Files you download will show up here." else "Try another filter or search.",
-                    Modifier.fillMaxSize())
-            } else LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.weight(1f).fillMaxWidth())
+            } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(shown, key = { it.id }) { r ->
                     DownloadCard(r, r.id in selected, selected.isNotEmpty(), { toggle(r.id) },
                         onDelete = { deleting = listOf(r) }, onCancel = { cancelling = r },
                         onEdit = { editing = r }, onRestart = { restarting = r }, onRefresh = { onRefreshFromBrowser(r) })
+                }
+            }
+            if (selected.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                Row(Modifier.fillMaxWidth().padding(4.dp), Arrangement.SpaceEvenly) {
+                    SelectionAction(Glyphs.Pause, "Pause") {
+                        chosen.filter { it.running }.forEach { DownloadCoordinator.pauseDownload(context, it.id) }
+                    }
+                    SelectionAction(Glyphs.Play, "Resume") {
+                        chosen.filter { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }
+                            .forEach { DownloadCoordinator.resumeDownload(context, it.id) }
+                    }
+                    SelectionAction(Glyphs.Share, "Share") {
+                        DownloadCoordinator.shareFiles(context, chosen.filter { it.status == DownloadStatus.COMPLETED })
+                    }
+                    SelectionAction(EngineIcons.Delete, "Delete") { deleting = chosen }
                 }
             }
         }
@@ -123,17 +149,10 @@ fun DownloadsScreen(
             deleting = emptyList()
             selected = emptySet()
         }
-        AlertDialog(
-            onDismissRequest = { deleting = emptyList() },
-            title = { Text(if (list.size == 1) "Delete this download?" else "Delete ${list.size} downloads?") },
-            text = { Text("Remove from the list only, or also delete the file. Unfinished downloads lose their partial data either way.") },
-            confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = { delete(false) }) { Text("Remove from list") }
-                    TextButton(onClick = { delete(true) }) { Text("Also delete the file") }
-                    TextButton(onClick = { deleting = emptyList() }) { Text("Keep") }
-                }
-            })
+        ChoiceDialog(if (list.size == 1) "Delete this download?" else "Delete ${list.size} downloads?",
+            "Unfinished downloads lose their partial data either way.",
+            listOf(Choice("Remove from list") { delete(false) }, Choice("Also delete the file", true) { delete(true) }),
+            { deleting = emptyList() })
     }
     cancelling?.let { r ->
         AppDialog("Cancel this download?", "The part already downloaded is deleted.", "Cancel download",
@@ -153,6 +172,15 @@ fun DownloadsScreen(
                 TextButton(enabled = url.startsWith("http"), onClick = { DownloadCoordinator.editLink(context, r, url); editing = null }) { Text("Use link") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Close") } })
+    }
+}
+
+@Composable
+private fun SelectionAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(Modifier.widthIn(min = 72.dp).clickable(onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null)
+        Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }
 

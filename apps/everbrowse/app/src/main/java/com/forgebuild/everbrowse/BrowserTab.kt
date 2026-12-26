@@ -62,6 +62,8 @@ class BrowserTab(
     var currentUrl by mutableStateOf(if (isHomePage) AddressResolver.HOME_URL else initialUrl)
     var title by mutableStateOf(if (isHomePage) "Home" else if (isNewWindow) "Loading..." else "")
     var isLoading by mutableStateOf(isNewWindow)
+    /** Why the main page did not load; cleared when another load starts. */
+    var loadError by mutableStateOf<String?>(null)
     var progress by mutableIntStateOf(if (isNewWindow) 10 else 100)
     var isDesktopMode by mutableStateOf(false)
     /** The page address, readable from WebView's background threads. */

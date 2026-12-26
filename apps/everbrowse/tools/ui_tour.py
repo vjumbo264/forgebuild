@@ -228,6 +228,19 @@ def downloads():
 def downloads_detail():
     gallery("detail")
     shot("30-download-connections")
+    tap("Connections (8 active)")
+    shot("33-connection-list")
+
+def live_download():
+    start("slow.bin")
+    tap("Start")
+    time.sleep(6)
+    tap("Open downloads")
+    shot("34-live-segments")
+    time.sleep(12)
+    shot("35-live-segments-later")
+    tap("Cancel")
+    tap("Cancel download")
 
 def refresh_link():
     gallery("attach")
@@ -247,7 +260,31 @@ page("perm.html", '<title>Notes</title><button style="font-size:30px;padding:30p
 page("alert.html", "<title>Alert</title><script>setTimeout(function(){alert('EV-ALERT')},800)</script>x")
 page("menu.html", '<title>Links</title><a style="display:block;font-size:36px;padding:60px 0" href="a.html">HOLD-LINK</a>')
 open("/tmp/site/evtest.bin", "wb").write(os.urandom(2_000_000))
-server = ThreadingHTTPServer(("0.0.0.0", 8000), functools.partial(SimpleHTTPRequestHandler, directory="/tmp/site"))
+class Slow(SimpleHTTPRequestHandler):
+    """slow.bin honours ranges and trickles, one part slower, so splits can be photographed."""
+    size = 24_000_000
+    def do_GET(self):
+        if not self.path.startswith("/slow.bin"):
+            return super().do_GET()
+        m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        a, b = (int(m[1]), int(m[2]) if m[2] else self.size - 1) if m else (0, self.size - 1)
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(b - a + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("ETag", '"slow1"')
+        if m:
+            self.send_header("Content-Range", f"bytes {a}-{b}/{self.size}")
+        self.end_headers()
+        pause = 0.5 if a == 0 else 0.08
+        try:
+            for at in range(a, b + 1, 16384):
+                self.wfile.write(bytes(min(16384, b + 1 - at)))
+                time.sleep(pause)
+        except OSError:
+            pass
+
+server = ThreadingHTTPServer(("0.0.0.0", 8000), functools.partial(Slow, directory="/tmp/site"))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 adb("shell", "svc", "power", "stayon", "true")
 adb("shell", "wm", "size", "720x1560")
@@ -262,5 +299,5 @@ for theme in ("light", "dark"):
     adb("shell", "appops", "set", PKG, "MANAGE_EXTERNAL_STORAGE", "allow")
     for f in (home_empty, toolbar, home, address, drawer, library, profiles, profiles_list, settings_screen,
               settings_sub, restore, permission, js_dialog, context_menu, prompt, downloads, downloads_detail,
-              refresh_link, page_error):
+              refresh_link, page_error, live_download):
         step(f)

@@ -12,6 +12,8 @@ object Glyphs {
     private fun icon(path: String) = ImageVector.Builder("g", 24.dp, 24.dp, 24f, 24f)
         .addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black)).build()
 
+    val Minus = icon("M19,13H5v-2h14v2z")
+    val Sort = icon("M3,18h6v-2H3v2zM3,6v2h18V6H3zM3,13h12v-2H3v2z")
     val Pause = icon("M6,19h4V5H6v14zM14,5v14h4V5h-4z")
     val Play = icon("M8,5v14l11,-7z")
     val Edit = icon("M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z")

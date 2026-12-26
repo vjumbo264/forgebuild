@@ -72,7 +72,7 @@ fun DownloadPrompt(
                     when { size == -2L -> "Checking size"; size < 0 -> "Unknown size"; else -> DownloadCoordinator.formatBytes(size) },
                     Category.of(name, pending.mimeType).folder, hostOf(pending.url)).filter { it.isNotBlank() }.joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium)
-                Text("Saves to ${directory.path.removePrefix("/storage/emulated/0/")} (${DownloadCoordinator.formatBytes(free)} free)",
+                Text("Saves to ${directory.path.removePrefix("/storage/emulated/0/")}\n${DownloadCoordinator.formatBytes(free)} free",
                     style = MaterialTheme.typography.bodySmall, color = muted)
                 if (size > free) Text("There is not enough free space.", color = MaterialTheme.colorScheme.error)
                 if (duplicates.isNotEmpty() || onDisk) Text(

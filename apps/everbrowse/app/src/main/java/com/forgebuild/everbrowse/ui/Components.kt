@@ -1,6 +1,10 @@
 package com.forgebuild.everbrowse.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.forgebuild.engine.ui.icons.EngineIcons
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -78,4 +82,55 @@ fun AppDialog(
             ) { Text(confirm) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } })
+}
+
+/** Full-screen page: one back button, one title, scrolling content. */
+@Composable
+fun ScreenScaffold(
+    title: String,
+    onBack: () -> Unit,
+    scroll: Boolean = true,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.statusBarsPadding().navigationBarsPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(EngineIcons.ArrowBack, "Back") }
+                Text(title, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleLarge)
+                actions()
+            }
+            Column(
+                Modifier.weight(1f).fillMaxWidth()
+                    .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                content = content,
+            )
+        }
+    }
+}
+
+class Choice(val label: String, val destructive: Boolean = false, val onClick: () -> Unit)
+
+/** A question with three or more answers: full-width rows, so none is mistaken for another. */
+@Composable
+fun ChoiceDialog(title: String, body: String, choices: List<Choice>, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                choices.forEach { c ->
+                    FilledTonalButton(
+                        onClick = c.onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        colors = if (!c.destructive) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                    ) { Text(c.label) }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Keep") }
+            }
+        },
+    )
 }

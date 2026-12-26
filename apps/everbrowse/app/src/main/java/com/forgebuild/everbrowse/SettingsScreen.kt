@@ -1,6 +1,5 @@
 package com.forgebuild.everbrowse
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -40,13 +39,7 @@ fun SettingsScreen(
     onKeepAlive: () -> Unit,
     onClose: () -> Unit,
 ) {
-    BackHandler(onBack = onClose)
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
-            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(EngineIcons.ArrowBack, "Back") }
-                Text("Settings", style = MaterialTheme.typography.titleLarge)
-            }
+    ScreenScaffold("Settings", onClose) {
             Column(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Group("Appearance") {
                     Text("Theme for the app and websites", Modifier.padding(start = 16.dp, top = 8.dp),
@@ -79,10 +72,21 @@ fun SettingsScreen(
                             FilterChip(limit == value, { limit = value; DownloadCoordinator.retryLimit = value }, { Text(label) })
                         }
                     }
-                    var folder by remember(downloadFolder) { mutableStateOf(downloadFolder) }
-                    OutlinedTextField(folder, { folder = it }, label = { Text("Folder inside Download") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        trailingIcon = { TextButton(onClick = { onDownloadFolder(folder) }) { Text("Save") } })
+                    var connections by remember { mutableIntStateOf(DownloadCoordinator.connections) }
+                    Stepper("Connections per file", connections, 1, 16) { connections = it; DownloadCoordinator.connections = it }
+                    var active by remember { mutableIntStateOf(DownloadCoordinator.maxActive) }
+                    Stepper("Downloads at once", active, 1, 6) { active = it; DownloadCoordinator.maxActive = it }
+                    var editFolder by remember { mutableStateOf(false) }
+                    Item("Folder", "Download/$downloadFolder", { editFolder = true })
+                    if (editFolder) {
+                        var folder by remember { mutableStateOf(downloadFolder) }
+                        AlertDialog(
+                            onDismissRequest = { editFolder = false },
+                            title = { Text("Folder inside Download") },
+                            text = { OutlinedTextField(folder, { folder = it }, singleLine = true) },
+                            confirmButton = { Button(onClick = { onDownloadFolder(folder); editFolder = false }) { Text("Save") } },
+                            dismissButton = { TextButton(onClick = { editFolder = false }) { Text("Cancel") } })
+                    }
                 }
                 Group("Your data") {
                     Item("History", "Search, remove or clear", onHistory)
@@ -108,6 +112,17 @@ fun SettingsScreen(
                 }
                 Group("About") { Item("EverBrowse", "Version $version") }
             }
+    }
+}
+
+@Composable
+private fun Stepper(label: String, value: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
+    Item(label) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton({ onChange(value - 1) }, enabled = value > min) { Icon(Glyphs.Minus, "Fewer") }
+            Text("$value", Modifier.widthIn(min = 32.dp), style = MaterialTheme.typography.titleMedium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            FilledTonalIconButton({ onChange(value + 1) }, enabled = value < max) { Icon(EngineIcons.Add, "More") }
         }
     }
 }
