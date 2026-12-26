@@ -15,6 +15,7 @@ import com.forgebuild.everbrowse.core.Adblock
 import com.forgebuild.everbrowse.core.hostOf
 import com.forgebuild.everbrowse.core.download.Plan
 import android.Manifest
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.contentDescription
