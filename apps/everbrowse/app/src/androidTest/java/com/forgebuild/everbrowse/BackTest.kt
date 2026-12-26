@@ -41,11 +41,13 @@ class BackTest {
         return result as T
     }
 
+    private var note = ""
+
     private fun settle(tab: BrowserTab, path: String) {
         val end = System.currentTimeMillis() + 20_000
         while (onMain { tab.webView.url }?.endsWith(path) != true) {
             check(System.currentTimeMillis() < end) {
-                "never reached $path: " + onMain {
+                "never reached $path ($note): " + onMain {
                     val list = tab.webView.copyBackForwardList()
                     "url=${tab.webView.url} index=${list.currentIndex} history=" +
                         List(list.size) { list.getItemAtIndex(it).url } + " bounced=" + tab.redirects.bounced
@@ -71,7 +73,9 @@ class BackTest {
             Thread.sleep(3000)
             onMain { tab.load("$base$kind") }
             settle(tab, "/end")
-            onMain { tab.goBack() }
+            val did = onMain { "" + tab.goBack() + " can-2=" + tab.webView.canGoBackOrForward(-2) }
+            android.util.Log.i("EVTEST", "$kind back=$did")
+            note = "$kind back=$did"
             settle(tab, "/start")
             Thread.sleep(2000)
             assertEquals(kind, "$base/start", onMain { tab.webView.url })
