@@ -82,3 +82,8 @@
 - Resumed from wip-everbrowse a6c7caf; G3-G12 code exists there. Nothing rewritten.
 - Run 51945200364 failed with screenshot brightness exactly 0.0 in light theme: likely the emulator screen timed out (not proven). ui_test now keeps it awake.
 - Open: run 51939155361 "notification tap lost" (PERM-granted shown, NOTE-CLICKED never).
+
+## 2026-12-26 notification tap (run 51959845224)
+- Screen-awake fix held: all checks up to the tap passed.
+- The shade showed one EverBrowse group of 4; tapping the title opened the app with no data (group summary), not the website notification.
+- Decision: each website notification gets its own group so its tap reaches the page. Awaiting CI.

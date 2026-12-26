@@ -149,6 +149,7 @@ object PageFeatures {
             .setSubText(hostOf(origin))
             .setLargeIcon(Favicons.load(context, hostOf(origin)))
             .setAutoCancel(true)
+            .setGroup("web:$key") // own group, so a tap is never swallowed by the auto-grouped downloads
             .setContentIntent(PendingIntent.getActivity(context, key.hashCode(), open,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         runCatching { manager.notify(key, 0, builder.build()) }
