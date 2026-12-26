@@ -254,6 +254,7 @@ def page_error():
 
 os.makedirs("/tmp/site", exist_ok=True)
 os.makedirs(OUT, exist_ok=True)
+# splash.sh runs first and leaves its recordings here.
 page("a.html", "<title>Alpha page</title><h1>EVERBROWSE-A</h1><p>A plain test page.</p>")
 page("b.html", "<title>Beta page about a much longer subject than fits</title><h1>EVERBROWSE-B</h1>")
 page("perm.html", '<title>Notes</title><button style="font-size:30px;padding:30px" onclick="Notification.requestPermission()">ASK-NOTE</button>')
