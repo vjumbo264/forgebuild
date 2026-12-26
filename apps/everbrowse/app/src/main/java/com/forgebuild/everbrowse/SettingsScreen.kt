@@ -20,6 +20,9 @@ fun SettingsScreen(
     onTheme: (ThemeChoice) -> Unit,
     darkenUnsupported: Boolean,
     onDarkenUnsupported: (Boolean) -> Unit,
+    onlineSuggestions: Boolean,
+    onOnlineSuggestions: (Boolean) -> Unit,
+    onHistory: () -> Unit,
     onBackup: () -> Unit,
     onKeepAlive: () -> Unit,
     onClose: () -> Unit,
@@ -43,7 +46,13 @@ fun SettingsScreen(
                 headlineContent = { Text("Force dark on websites") },
                 supportingContent = { Text("Darkens sites without a dark theme while the app is dark") },
                 trailingContent = { Switch(checked = darkenUnsupported, onCheckedChange = onDarkenUnsupported) })
+            Section("Search")
+            ListItem(
+                headlineContent = { Text("Search suggestions") },
+                supportingContent = { Text("Sends what you type to Google, never web addresses") },
+                trailingContent = { Switch(checked = onlineSuggestions, onCheckedChange = onOnlineSuggestions) })
             Section("Your data")
+            Entry("History", "Search, remove or clear", onHistory)
             Entry("Backup and restore", "Encrypted backup to a folder you choose", onBackup)
             Section("Background")
             Entry("Keep-alive and permissions", "Stop Android closing your tabs", onKeepAlive)

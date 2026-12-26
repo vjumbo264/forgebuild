@@ -154,10 +154,11 @@ fun LibrarySheet(
     onDismiss: () -> Unit
 ) {
     var history by remember { mutableStateOf(false) }
-    val rows = remember(version, history) {
+    var search by remember { mutableStateOf("") }
+    val rows = remember(version, history, search) {
         if (history) data.history.all().map { Triple(it.title, it.url, it.time) }
         else data.bookmarks.all().map { Triple(it.title, it.url, it.added) }
-    }
+    }.filter { search.isBlank() || it.first.contains(search, true) || it.second.contains(search, true) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row {
@@ -168,6 +169,7 @@ fun LibrarySheet(
             if (currentUrl != null) Button(onClick = { data.bookmarks.toggle(currentUrl, currentTitle); onChanged() }) {
                 Text(if (version >= 0 && data.bookmarks.contains(currentUrl)) "Remove bookmark" else "Bookmark this page")
             }
+            OutlinedTextField(search, { search = it }, label = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             LazyColumn(Modifier.heightIn(min = 200.dp)) {
                 items(rows) { (title, url, time) ->
                     Row(Modifier.fillMaxWidth().clickable { onOpen(url) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

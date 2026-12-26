@@ -99,6 +99,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -136,6 +140,9 @@ class MainActivity : ComponentActivity() {
     private var showDownloadsSheet by mutableStateOf(false)
     private var panel by mutableStateOf<Panel?>(null)
     private var showSettings by mutableStateOf(false)
+    /** The address bar has focus; [draft] is what it shows then. */
+    private var editing by mutableStateOf(false)
+    private var draft by mutableStateOf(TextFieldValue(""))
     private var themeChoice by mutableStateOf(ThemeChoice.SYSTEM)
 
     // ---- profiles ----
@@ -369,6 +376,9 @@ class MainActivity : ComponentActivity() {
                                     dataVersion++
                                     BackupManager.schedule(this@MainActivity)
                                 },
+                                onlineSuggestions = dataVersion.let { data.settings.onlineSuggestions },
+                                onOnlineSuggestions = { data.settings.onlineSuggestions = it; dataVersion++ },
+                                onHistory = { panel = Panel.LIBRARY },
                                 onBackup = { panel = Panel.BACKUP },
                                 onKeepAlive = { showOnboarding = true },
                                 onClose = { showSettings = false })
@@ -1203,7 +1213,7 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.weight(1f),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
-                                    if (addressText.isEmpty()) {
+                                    if (if (editing) draft.text.isEmpty() else addressText.isEmpty()) {
                                         Text(
                                             text = if (tab?.isHomePage == true) "Search Google or type URL" else "Search or type URL",
                                             style = MaterialTheme.typography.bodyMedium,
@@ -1217,9 +1227,12 @@ class MainActivity : ComponentActivity() {
                                     )
                                     CompositionLocalProvider(LocalTextSelectionColors provides addressSelectionColors) {
                                         BasicTextField(
-                                            value = addressText,
-                                            onValueChange = { addressText = it },
-                                            modifier = Modifier.fillMaxWidth(),
+                                            value = if (editing) draft else TextFieldValue(addressText),
+                                            onValueChange = { if (editing) draft = it },
+                                            modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
+                                                if (focus.isFocused && !editing) draft = TextFieldValue("")
+                                                editing = focus.isFocused
+                                            },
                                             singleLine = true,
                                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                                 color = MaterialTheme.colorScheme.onSurface
@@ -1228,10 +1241,11 @@ class MainActivity : ComponentActivity() {
                                             keyboardOptions = KeyboardOptions(
                                                 keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
                                             keyboardActions = KeyboardActions(onGo = {
-                                                if (addressText.isNotBlank()) {
+                                                val typed = draft.text
+                                                if (typed.isNotBlank()) {
                                                     keyboardController?.hide()
                                                     focusManager.clearFocus()
-                                                    tab?.load(addressText)
+                                                    tab?.load(typed)
                                                 }
                                             })
                                         )
@@ -1250,9 +1264,9 @@ class MainActivity : ComponentActivity() {
                                             tint = MaterialTheme.colorScheme.error
                                         )
                                     }
-                                } else if (addressText.isNotBlank()) {
+                                } else if (editing && draft.text.isNotEmpty()) {
                                     IconButton(
-                                        onClick = { addressText = "" },
+                                        onClick = { draft = TextFieldValue("") },
                                         modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(
@@ -1315,6 +1329,17 @@ class MainActivity : ComponentActivity() {
                     .weight(1f)
             ) {
                 if (tab != null) {
+                    if (editing) {
+                        BackHandler { focusManager.clearFocus() }
+                        Box(Modifier.fillMaxSize().zIndex(1f)) {
+                            AddressOverlay(
+                                query = draft.text,
+                                page = tab.takeIf { !it.isHomePage }?.let { it.displayTitle to it.currentUrl },
+                                data = data,
+                                onOpen = { keyboardController?.hide(); focusManager.clearFocus(); tab.load(it) },
+                                onFill = { draft = TextFieldValue(it, TextRange(it.length)) })
+                        }
+                    }
                     // Continuous WebView attachment with explicit layout parameters and visibility control
                     key(tab.id) {
                         AndroidView(

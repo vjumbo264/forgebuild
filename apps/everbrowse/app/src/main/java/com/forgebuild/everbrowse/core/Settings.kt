@@ -14,6 +14,10 @@ class Settings(private val file: File) {
         @Synchronized get() = ThemeChoice.entries.firstOrNull { it.name == values.str("theme") } ?: ThemeChoice.SYSTEM
         @Synchronized set(v) { values["theme"] = v.name; save() }
 
+    var onlineSuggestions: Boolean
+        @Synchronized get() = values.bool("onlineSuggestions", true)
+        @Synchronized set(v) { values["onlineSuggestions"] = v; save() }
+
     /** Force a dark style on websites that have none. */
     var darkenUnsupported: Boolean
         @Synchronized get() = values.bool("darkenUnsupported", true)

@@ -155,7 +155,14 @@ ime = adb("shell", "dumpsys", "input_method")
 if "inputType=0x11" not in ime:
     sys.exit("Error: address bar is not a URL field: " + " ".join(re.findall(r"inputType=\S+", ime))[:200])
 passed("URL keyboard on the address bar")
-adb("shell", "input", "keyevent", "KEYCODE_BACK")
+wait("Copy link")
+wait("Share")
+tap("\u270e Edit address")
+wait("http://10.0.2.2:8000/live.html")
+# Fast typing over the filled link must not lose characters.
+adb("shell", "input", "text", "zzquickzz")
+wait("http://10.0.2.2:8000/live.htmlzzquickzz")
+passed("address bar: current page, edit, fast typing")
 
 page("alert.html", "<script>if (!localStorage.shown) setTimeout(function(){localStorage.shown=1;alert('EV-ALERT')},1500)</script>alert page")
 view("alert.html")
