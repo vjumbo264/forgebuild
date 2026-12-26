@@ -959,19 +959,19 @@
   },
   "round_2": {
     "status": "in_progress",
-    "current_phase": "G1, G2, G5, G15, G16",
+    "current_phase": "interim release, then G3",
     "queue": [
       {
         "id": "G1",
         "title": "Settings page and decluttering",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Settings screen; emulator opens it. Download options arrive with G11."
       },
       {
         "id": "G2",
         "title": "Correct Back behaviour",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Emulator: 302, meta, JS redirects. Unit: opener/Home policy. Not device-tested: popup Back, closed opener, restored tab."
       },
       {
         "id": "G3",
@@ -988,8 +988,8 @@
       {
         "id": "G5",
         "title": "Websites follow app theme",
-        "status": "todo",
-        "notes": ""
+        "status": "in_progress",
+        "notes": "Implemented; still needs the test page check of prefers-color-scheme and a visual check of darkening."
       },
       {
         "id": "G6",
@@ -1042,43 +1042,51 @@
       {
         "id": "G14",
         "title": "New app icon (normal + themed)",
-        "status": "todo",
-        "notes": ""
+        "status": "done",
+        "notes": "Preview in reports/icon-preview.png"
       },
       {
         "id": "G15",
         "title": "Downloads saved as .bin with a random long name (e.g. images)",
-        "status": "in_progress",
-        "notes": "Reported by Victor 2026-12-26. Fix root cause, add regression test."
+        "status": "done",
+        "notes": "Unit tests; long-press image download not device-tested."
       },
       {
         "id": "G16",
         "title": "Settings toggle: force dark theme on websites that have none",
         "status": "in_progress",
-        "notes": "Requested by Victor 2026-12-26. Global switch; per-site opt-out stays."
+        "notes": "Toggle implemented; darkening not visually verified."
       },
       {
         "id": "G17",
         "title": "Switching profiles must not reload or close websites",
-        "status": "in_progress",
-        "notes": "Victor 2026-12-26. Cause: openWorkspace destroyed all WebViews."
+        "status": "done",
+        "notes": "Emulator: page survives profile screen round trip. Switching between two real accounts is untestable in CI."
       },
       {
         "id": "G18",
         "title": "Address bar uses the URL keyboard (.com on long-press period)",
-        "status": "in_progress",
-        "notes": "Victor 2026-12-26. Cause: no KeyboardType.Uri."
+        "status": "done",
+        "notes": "Emulator: inputType URI."
       }
     ],
-    "completed": [],
+    "completed": [
+      "G1",
+      "G2",
+      "G14",
+      "G15",
+      "G17",
+      "G18"
+    ],
     "next_steps": [
-      "Verify G1/G2/G5/G15/G16 on wip-everbrowse CI",
-      "Then G3, G4, G6-G12, G13 release"
+      "Close G5/G16 and the G2 device cases",
+      "G3, G4, G6-G12, then G13"
     ],
     "decisions": [
       "G14 is done first because it is self-contained; it ships with the G13 release",
       "Token redacted from the saved prompt because the repo is public",
-      "G15/G16 (Victor's live complaints) are done alongside G1/G2/G5, before G3"
+      "G15/G16 (Victor's live complaints) are done alongside G1/G2/G5, before G3",
+      "Publish an interim release (v18) so Victor gets the fixes for his live complaints without waiting for the whole queue"
     ],
     "known_issues": [],
     "release_tag": null,

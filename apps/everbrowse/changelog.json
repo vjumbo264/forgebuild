@@ -1,5 +1,16 @@
 [
   {
+    "version": "18",
+    "items": [
+      "Back now returns through redirects and to the tab that opened a link",
+      "Switching profiles no longer reloads your pages",
+      "Address bar uses the web address keyboard",
+      "Downloads get the right file type instead of .bin",
+      "Settings page with theme choice and force dark switch",
+      "New app icon"
+    ]
+  },
+  {
     "version": "17",
     "items": [
       "Faster, sturdier downloads: several connections, resume after restarts, automatic retry",
