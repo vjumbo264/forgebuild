@@ -1111,14 +1111,14 @@
       {
         "id": "U1",
         "title": "UI scan and plan",
-        "status": "in_progress",
-        "notes": ""
+        "status": "done",
+        "notes": "docs/UI_PLAN.md, reports/ui/before"
       },
       {
         "id": "D1",
         "title": "Keep retrying like IDM",
-        "status": "pending",
-        "notes": ""
+        "status": "in_progress",
+        "notes": "engine done and unit tested; device checks and UI pending"
       },
       {
         "id": "D2",
@@ -1155,7 +1155,10 @@
       "U1: screenshot every screen in CI, then write docs/UI_PLAN.md"
     ],
     "decisions": [
-      "Work on wip-everbrowse (tests run on push there); merge to main only for the release"
+      "Work on wip-everbrowse (tests run on push there); merge to main only for the release",
+      "Single top address pill plus bottom bar; drawer split into Tabs and Menu sheets (address was truncated to 10 characters)",
+      "Keep-alive setup is auto-shown only on first run; it covered pages on every start",
+      "D1/D2 engine was drafted while the screenshot run was executing"
     ],
     "known_issues": [],
     "release_tag": null,
