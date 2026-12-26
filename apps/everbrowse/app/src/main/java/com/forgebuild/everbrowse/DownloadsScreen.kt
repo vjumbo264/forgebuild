@@ -35,6 +35,8 @@ fun DownloadsScreen(
     records: List<DownloadRecord>,
     onRefreshFromBrowser: (DownloadRecord) -> Unit,
     onClose: () -> Unit,
+    askCancel: String? = null,
+    onAsked: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var filter by remember { mutableStateOf(Filter.ALL) }
@@ -45,6 +47,10 @@ fun DownloadsScreen(
     var deleting by remember { mutableStateOf<List<DownloadRecord>>(emptyList()) }
     var cancelling by remember { mutableStateOf<DownloadRecord?>(null) }
     var editing by remember { mutableStateOf<DownloadRecord?>(null) }
+    var restarting by remember { mutableStateOf<DownloadRecord?>(null) }
+    LaunchedEffect(askCancel, records.size) {
+        records.firstOrNull { it.id == askCancel }?.let { cancelling = it; onAsked() }
+    }
 
     val shown = records.filter { r ->
         when (filter) {
@@ -85,7 +91,7 @@ fun DownloadsScreen(
                         .forEach { DownloadCoordinator.resumeDownload(context, it.id) }
                 }) { Text("Resume") }
                 TextButton(onClick = {
-                    chosen.filter { it.status == DownloadStatus.COMPLETED }.forEach { DownloadCoordinator.shareFile(context, it) }
+                    DownloadCoordinator.shareFiles(context, chosen.filter { it.status == DownloadStatus.COMPLETED })
                 }) { Text("Share") }
                 TextButton(onClick = { deleting = chosen }) { Text("Delete") }
             }
@@ -110,7 +116,7 @@ fun DownloadsScreen(
                 items(shown, key = { it.id }) { r ->
                     DownloadCard(r, r.id in selected, selected.isNotEmpty(), { toggle(r.id) },
                         onDelete = { deleting = listOf(r) }, onCancel = { cancelling = r },
-                        onEdit = { editing = r }, onRefresh = { onRefreshFromBrowser(r) })
+                        onEdit = { editing = r }, onRestart = { restarting = r }, onRefresh = { onRefreshFromBrowser(r) })
                 }
             }
         }
@@ -143,6 +149,14 @@ fun DownloadsScreen(
             confirmButton = { TextButton(onClick = { DownloadCoordinator.cancelDownload(context, r.id); cancelling = null }) { Text("Cancel download") } },
             dismissButton = { TextButton(onClick = { cancelling = null }) { Text("Keep") } })
     }
+    restarting?.let { r ->
+        AlertDialog(
+            onDismissRequest = { restarting = null },
+            title = { Text("Start over?") },
+            text = { Text("The part already downloaded is deleted and the file is fetched again.") },
+            confirmButton = { TextButton(onClick = { DownloadCoordinator.restart(context, r.id); restarting = null }) { Text("Start over") } },
+            dismissButton = { TextButton(onClick = { restarting = null }) { Text("Keep") } })
+    }
     editing?.let { r ->
         var url by remember(r.id) { mutableStateOf(r.url) }
         AlertDialog(
@@ -173,6 +187,7 @@ private fun DownloadCard(
     onDelete: () -> Unit,
     onCancel: () -> Unit,
     onEdit: () -> Unit,
+    onRestart: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -230,7 +245,7 @@ private fun DownloadCard(
             if (r.status == DownloadStatus.FAILED || (details && !done)) Row(Modifier.horizontalScroll(rememberScrollState())) {
                 if (!r.referer.isNullOrBlank()) TextButton(onClick = onRefresh) { Text("Refresh from browser") }
                 TextButton(onClick = onEdit) { Text("Edit link") }
-                if (r.status == DownloadStatus.FAILED) TextButton(onClick = { DownloadCoordinator.restart(context, r.id) }) { Text("Restart") }
+                if (r.status == DownloadStatus.FAILED) TextButton(onClick = onRestart) { Text("Restart") }
                 TextButton(onClick = onDelete) { Text("Delete") }
             }
             if (details && !done) r.parts.forEachIndexed { i, p ->

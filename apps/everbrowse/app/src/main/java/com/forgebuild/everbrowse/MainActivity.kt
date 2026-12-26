@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity() {
     private var hasPromptedPermissions by mutableStateOf(false)
     private var resumeCounter by mutableIntStateOf(0)
     private var showDownloadsSheet by mutableStateOf(false)
+    private var cancelAsk by mutableStateOf<String?>(null)
     private var panel by mutableStateOf<Panel?>(null)
     private var showSettings by mutableStateOf(false)
     /** The address bar has focus; [draft] is what it shows then. */
@@ -434,6 +435,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 permissions = dataVersion.let { data.permissions.all() },
                                 onRevoke = { kind, origin -> data.permissions.revoke(origin, kind); dataVersion++ },
+                                onFlip = { kind, origin, allow -> data.permissions.set(origin, kind, allow); dataVersion++ },
                                 onBackup = { panel = Panel.BACKUP },
                                 onKeepAlive = { showOnboarding = true },
                                 onClose = { showSettings = false })
@@ -468,7 +470,8 @@ class MainActivity : ComponentActivity() {
                                     newTab(record.referer!!)
                                     Toast.makeText(this@MainActivity, "Start the download again on this page to refresh the link", Toast.LENGTH_LONG).show()
                                 },
-                                onClose = { showDownloadsSheet = false })
+                                onClose = { showDownloadsSheet = false },
+                                askCancel = cancelAsk, onAsked = { cancelAsk = null })
                         }
                         startedName?.let { name ->
                             LaunchedEffect(name) { kotlinx.coroutines.delay(5000); startedName = null }
@@ -484,7 +487,11 @@ class MainActivity : ComponentActivity() {
                                 onRefreshOld = { id -> promptFor = null; attach(id, pending) },
                                 onOverwrite = { ids, p ->
                                     promptFor = null
-                                    DownloadCoordinator.downloads.filter { it.id in ids }
+                                    // Only what this download replaces: the same name, else the one
+                                    // older copy of the link. Numbered copies are left alone.
+                                    val old = DownloadCoordinator.downloads.filter { it.id in ids }
+                                    old.filter { it.fileName == p.suggestedName }
+                                        .ifEmpty { listOfNotNull(old.maxByOrNull { it.timestamp }) }
                                         .forEach { DownloadCoordinator.removeDownload(this@MainActivity, it, true) }
                                     startNow(p, false)
                                 },
@@ -1224,6 +1231,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openIntent(intent: Intent?) {
+        if (intent?.data?.scheme == "ebcancel") {
+            cancelAsk = intent.data?.schemeSpecificPart
+            showSettings = false
+            showDownloadsSheet = true
+            intent.data = null
+        }
         if (intent?.data?.scheme == "ebdownloads") {
             intent.data = null
             showSettings = false

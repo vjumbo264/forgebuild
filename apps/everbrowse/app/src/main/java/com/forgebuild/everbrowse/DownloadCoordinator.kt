@@ -238,6 +238,13 @@ object DownloadCoordinator {
         Intent(app, DownloadActionReceiver::class.java).setAction(action).putExtra(DownloadActionReceiver.EXTRA_DOWNLOAD_ID, record.id),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
+    /** Cancelling deletes data, so the notification asks in the app first. */
+    private fun askCancel(record: DownloadRecord): PendingIntent = PendingIntent.getActivity(
+        app, record.id.hashCode(),
+        Intent(app, MainActivity::class.java).setData(Uri.parse("ebcancel:" + record.id))
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
     private fun notify(record: DownloadRecord) {
         val nm = app.getSystemService(NotificationManager::class.java)
         val open = PendingIntent.getActivity(app, 1, Intent(app, MainActivity::class.java).setData(Uri.parse("ebdownloads:"))
@@ -257,11 +264,11 @@ object DownloadCoordinator {
                     .setOngoing(true)
                     .addAction(0, "Pause", action(record, DownloadActionReceiver.ACTION_PAUSE_DOWNLOAD))
                     .addAction(0, "Pause all", action(record, DownloadActionReceiver.ACTION_PAUSE_ALL))
-                    .addAction(0, "Cancel", action(record, DownloadActionReceiver.ACTION_CANCEL_DOWNLOAD))
+                    .addAction(0, "Cancel", askCancel(record))
             }
             DownloadStatus.PAUSED -> b.setContentText("Paused")
                 .addAction(0, "Resume", action(record, DownloadActionReceiver.ACTION_RESUME_DOWNLOAD))
-                .addAction(0, "Cancel", action(record, DownloadActionReceiver.ACTION_CANCEL_DOWNLOAD))
+                .addAction(0, "Cancel", askCancel(record))
             DownloadStatus.COMPLETED -> b.setContentText("Download complete").setAutoCancel(true)
             else -> b.setContentText(record.errorMessage ?: "Download failed").setAutoCancel(true)
         }
@@ -464,6 +471,25 @@ object DownloadCoordinator {
         } catch (e: Exception) {
             Toast.makeText(context, "Cannot open file: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** One chooser for the whole selection. */
+    fun shareFiles(context: Context, records: List<DownloadRecord>) {
+        if (records.size == 1) return shareFile(context, records[0])
+        val uris = ArrayList(records.mapNotNull { r ->
+            r.localPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }?.let { getFileUri(context, it) }
+                ?: r.contentUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+        })
+        if (uris.isEmpty()) {
+            Toast.makeText(context, "Files not found", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share ${uris.size} files"))
     }
 
     fun shareFile(context: Context, record: DownloadRecord) {

@@ -35,6 +35,7 @@ fun SettingsScreen(
     onScale: (Int) -> Unit,
     permissions: List<Triple<SitePerms.Kind, String, Boolean>>,
     onRevoke: (SitePerms.Kind, String) -> Unit,
+    onFlip: (SitePerms.Kind, String, Boolean) -> Unit,
     onBackup: () -> Unit,
     onKeepAlive: () -> Unit,
     onClose: () -> Unit,
@@ -98,7 +99,12 @@ fun SettingsScreen(
                     headlineContent = { Text(origin.substringAfter("://")) },
                     supportingContent = { Text(kind.name.lowercase().replaceFirstChar(Char::uppercase) +
                         if (allowed) ": allowed" else ": blocked") },
-                    trailingContent = { TextButton(onClick = { onRevoke(kind, origin) }) { Text("Remove") } })
+                    trailingContent = {
+                        Row {
+                            TextButton(onClick = { onFlip(kind, origin, !allowed) }) { Text(if (allowed) "Block" else "Allow") }
+                            TextButton(onClick = { onRevoke(kind, origin) }) { Text("Remove") }
+                        }
+                    })
             }
             Section("About")
             Entry("EverBrowse", "Version $version", null)

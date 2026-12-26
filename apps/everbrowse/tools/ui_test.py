@@ -408,6 +408,28 @@ for _ in range(60):
 else:
     sys.exit("Error: numbered duplicate missing: " + files())
 passed("duplicate saved with a numbered name")
+
+view("evtest.bin")
+wait("Add with a numbered name")
+tap("Cancel")
+time.sleep(3)
+if "evtest (3)" in files():
+    sys.exit("Error: cancelled duplicate was saved: " + files())
+view("evtest.bin")
+wait("Overwrite")
+tap("Overwrite")
+wait("Tap Overwrite again")
+tap("Overwrite")
+time.sleep(8)
+for _ in range(60):
+    if adb("shell", "sha256sum /sdcard/Download/EverBrowse/Other/evtest.bin").startswith(want):
+        break
+    time.sleep(2)
+else:
+    sys.exit("Error: overwrite did not finish: " + files())
+if "evtest (2).bin" not in files() or "evtest (3)" in files():
+    sys.exit("Error: overwrite touched the wrong files: " + files())
+passed("duplicate cancel and overwrite")
 restart()
 tap("Menu and tabs")
 tap("Downloads")
@@ -427,6 +449,41 @@ if "evtest" in files():
     sys.exit("Error: files not deleted: " + files())
 wait("No downloads yet")
 passed("multi-select and confirmed delete")
+
+# The global ad blocker switch.
+settings_json('{"adblock":false}')
+view("ads.html")
+wait("AD-RAN")
+wait("AD-TEXT")
+passed("global ad blocker switch off")
+
+# Notifications: revoke in Settings, then block.
+settings_json('{}')
+restart()
+tap("Menu and tabs")
+tap("Settings")
+scroll_to("Remove")
+tap("Remove")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+view("note.html")
+wait("PERM-default")
+tap("ASK-NOTE")
+tap("Block")
+wait("PERM-denied")
+passed("notification revoke and block")
+
+# A tab opened by a link survives a restart, and Back closes it to show its opener.
+page("opener.html", '<a style="font-size:60px" target="_blank" href="/child.html">OPEN-CHILD</a><p>OPENER-PAGE</p>')
+page("child.html", '<p style="font-size:60px">CHILD-PAGE</p>')
+view("opener.html")
+tap("OPEN-CHILD")
+wait("CHILD-PAGE")
+time.sleep(3)
+restart()
+wait("CHILD-PAGE")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+wait("OPENER-PAGE")
+passed("popup tab Back after restore returns to the opener")
 
 # Screenshots of every state in both themes.
 os.makedirs("/tmp/shots", exist_ok=True)
