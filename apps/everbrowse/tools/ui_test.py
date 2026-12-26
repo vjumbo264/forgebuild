@@ -130,6 +130,33 @@ restart()
 wait("PERSISTED-PAGE")
 passed("tab shown again after force stop")
 
+page("live.html", '<div id="d" style="font-size:40px"></div><script>document.getElementById("d").textContent="LIVE-"+Math.floor(Math.random()*1e9)</script>')
+view("live.html")
+def token():
+    for _ in range(10):
+        found = re.search(r"LIVE-\d+", screen())
+        if found:
+            return found.group(0)
+        time.sleep(2)
+    sys.exit("Error: live page not shown")
+before = token()
+tap("Menu and tabs")
+tap("Profiles")
+tap("Add profile")
+wait("Signing in to a profile")
+tap("Cancel")
+time.sleep(3)
+if token() != before:
+    sys.exit("Error: the page was reloaded by a profile switch")
+passed("profile switch keeps pages loaded")
+
+tap("http://10.0.2.2:8000/live.html")
+ime = adb("shell", "dumpsys", "input_method")
+if "inputType=0x11" not in ime:
+    sys.exit("Error: address bar is not a URL field: " + " ".join(re.findall(r"inputType=\S+", ime))[:200])
+passed("URL keyboard on the address bar")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
 page("alert.html", "<script>if (!localStorage.shown) setTimeout(function(){localStorage.shown=1;alert('EV-ALERT')},1500)</script>alert page")
 view("alert.html")
 wait("EV-ALERT")

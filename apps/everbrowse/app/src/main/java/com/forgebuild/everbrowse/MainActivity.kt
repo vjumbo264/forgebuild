@@ -99,6 +99,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -641,7 +642,8 @@ class MainActivity : ComponentActivity() {
                 isUserGesture: Boolean,
                 resultMsg: android.os.Message?
             ): Boolean {
-                if (resultMsg == null) return false
+                // A tab of another profile, running out of sight, may not add tabs to this one.
+                if (resultMsg == null || !tabs.contains(tab)) return false
                 val newTab = BrowserTab(
                     id = System.nanoTime(),
                     context = this@MainActivity,
@@ -860,6 +862,7 @@ class MainActivity : ComponentActivity() {
         // The tabs of a sign-in in progress are never saved.
         if (tabs.isEmpty() || loginId != null) return
         data.tabs.save(workspace ?: GUEST, Workspace(tabs.map { it.snapshot() }, activeTabIndex))
+        parked.forEach { (id, kept) -> data.tabs.save(id, Workspace(kept.first.map { it.snapshot() }, kept.second)) }
         io.execute { data.history.flush() }
     }
 
@@ -868,9 +871,27 @@ class MainActivity : ComponentActivity() {
         tabs.clear()
     }
 
+    /** Tabs of the workspaces not on screen, kept alive so switching never reloads a page. */
+    private val parked = HashMap<String, Pair<List<BrowserTab>, Int>>()
+
+    private fun parkTabs() {
+        if (tabs.isEmpty()) return
+        tabs.forEach { (it.webView.parent as? ViewGroup)?.removeView(it.webView) }
+        parked[workspace ?: GUEST] = tabs.toList() to activeTabIndex
+        tabs.clear()
+    }
+
     private fun openWorkspace(id: String?) {
-        destroyTabs()
+        // Same workspace: what is on screen is a finished sign-in tab, which is replaced.
+        if (workspace == id) destroyTabs() else parkTabs()
         workspace = id
+        parked.remove(id ?: GUEST)?.let { (kept, active) ->
+            tabs.addAll(kept)
+            activeTabIndex = active.coerceIn(0, tabs.lastIndex)
+            val current = tabs[activeTabIndex]
+            addressText = if (current.isHomePage) "" else current.currentUrl
+            return
+        }
         val saved = data.tabs.load(id ?: GUEST)
         saved.tabs.forEach { s ->
             val tab = BrowserTab(System.nanoTime(), this, AddressResolver.HOME_URL, profileId = id)
@@ -904,7 +925,7 @@ class MainActivity : ComponentActivity() {
         beforeLogin = workspace
         val id = existing?.id ?: "p_" + java.util.UUID.randomUUID().toString().replace("-", "")
         if (existing == null) data.profiles.doom(id)
-        destroyTabs()
+        parkTabs()
         loginId = id
         workspace = id
         newTab("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmyaccount.google.com%2F")
@@ -996,6 +1017,7 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteProfile(profile: BrowserProfile) {
         if (workspace == profile.id) switchTo(null)
+        parked.remove(profile.id)?.first?.forEach { it.webView.destroy() }
         WebProfiles.wipe(profile.id)
         data.profiles.remove(profile.id)
         data.tabs.delete(profile.id)
@@ -1203,7 +1225,8 @@ class MainActivity : ComponentActivity() {
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                                            keyboardOptions = KeyboardOptions(
+                                                keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
                                             keyboardActions = KeyboardActions(onGo = {
                                                 if (addressText.isNotBlank()) {
                                                     keyboardController?.hide()

@@ -44,7 +44,13 @@ class BackTest {
     private fun settle(tab: BrowserTab, path: String) {
         val end = System.currentTimeMillis() + 20_000
         while (onMain { tab.webView.url }?.endsWith(path) != true) {
-            check(System.currentTimeMillis() < end) { "never reached $path, at " + onMain { tab.webView.url } }
+            check(System.currentTimeMillis() < end) {
+                "never reached $path: " + onMain {
+                    val list = tab.webView.copyBackForwardList()
+                    "url=${tab.webView.url} index=${list.currentIndex} history=" +
+                        List(list.size) { list.getItemAtIndex(it).url } + " bounced=" + tab.redirects.bounced
+                }
+            }
             Thread.sleep(200)
         }
         Thread.sleep(1500)
