@@ -2,14 +2,18 @@ package com.forgebuild.everbrowse.core.download
 
 import com.forgebuild.everbrowse.core.*
 
-enum class DownloadState { QUEUED, CONNECTING, DOWNLOADING, WAITING_NETWORK, PAUSED, NEEDS_LINK, COMPLETED, FAILED }
+enum class DownloadState { QUEUED, CONNECTING, DOWNLOADING, WAITING_NETWORK, RETRYING, PAUSED, NEEDS_LINK, COMPLETED, FAILED }
 
 /** Byte range [start, end) of the target file; end = -1 while the size is unknown. */
+/** What the connection working on a segment is doing right now. Not saved. */
+enum class Link { IDLE, CONNECTING, RECEIVING, RETRYING }
+
 class Segment(var start: Long, var end: Long, var done: Long = 0L) {
+    var link = Link.IDLE
     val position: Long get() = start + done
     val remaining: Long get() = if (end < 0) Long.MAX_VALUE else end - position
     val finished: Boolean get() = end >= 0 && position >= end
-    fun copy() = Segment(start, end, done)
+    fun copy() = Segment(start, end, done).also { it.link = link }
 }
 
 data class DownloadRequest(
@@ -48,6 +52,10 @@ class DownloadTask(
     var error: String? = null
     var finalPath: String? = null
     var speed = 0L
+    /** Why the last attempt failed, in words a person can read, and when the next one starts. */
+    var retryReason: String? = null
+    var retryAt = 0L
+    var attempt = 0
 
     val downloaded: Long get() = segments.sumOf { it.done }
     val partName: String get() = ".everbrowse-$id.part"
@@ -58,6 +66,7 @@ class DownloadTask(
         it.state = state; it.total = total; it.etag = etag; it.lastModified = lastModified; it.namedByServer = namedByServer
         it.acceptsRanges = acceptsRanges; it.segments = segments.map { s -> s.copy() }.toMutableList()
         it.error = error; it.finalPath = finalPath; it.speed = speed
+        it.retryReason = retryReason; it.retryAt = retryAt; it.attempt = attempt
     }
 
     fun toJson(): String = Json.write(
@@ -106,11 +115,14 @@ data class EngineConfig(
     var connections: Int = 8,
     var maxActive: Int = 3,
     /** A segment is only split when each half keeps at least this many bytes. */
-    var minSplit: Long = 512 * 1024,
-    var maxRetries: Int = 8,
+    var minSplit: Long = 256 * 1024,
+    /** Failed attempts in a row, without any data, before giving up. Negative = never. */
+    var maxRetries: Int = -1,
     var retryBaseMillis: Long = 1000,
     var retryMaxMillis: Long = 30_000,
     var connectTimeoutMillis: Int = 30_000,
     var readTimeoutMillis: Int = 30_000,
     var persistEveryMillis: Long = 700,
+    /** After the server refused connections, one is added back this often while data flows. */
+    var regrowMillis: Long = 20_000,
 )

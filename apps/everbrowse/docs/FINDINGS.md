@@ -123,3 +123,11 @@
 ## 2026-12-26 round 3 start
 - Resumed from main ca63034 (v19). Local sandbox has no Android SDK (dl.google.com blocked): Android builds, device tests and screenshots run in GitHub Actions; pure Kotlin core is tested locally with kotlinc.
 - CI logs cannot be downloaded from the sandbox; failures are read from annotations (tools/annotate.sh), screenshots from the everbrowse-screens branch.
+
+## 2026-12-26 D1 root cause (reproduced)
+- `serverUnreachableForAWhile...` on the v19 engine: `expected:<COMPLETED> but was:<FAILED>`, error "Unexpected end of file from server".
+- Cause: `failures` was ONE counter shared by every connection with `maxRetries = 8`. With 8 connections a single outage used it up in a few seconds (with real delays about two minutes) and failed the whole download.
+- Other faults found by reading: HTTP code -1 treated as fatal; no wake/Wi-Fi lock in DownloadService; reboot did not restore downloads; a full disk or lost permission was retried like a network fault; a network switch waited for the 30 s read timeout; any finished response was disconnect()ed, so sockets were never reused.
+- Fix: per-connection backoff (1 s doubling to 30 s), unlimited by default (setting), extra connections dropped when refused and regrown later, RETRYING state with a readable reason, permanent errors only for link (3 confirmations), changed file, space, storage. `severalMinutesOffline` (100 s unreachable + 80 s offline, real delays) passes with matching SHA-256.
+- D2: splitting existed but sockets were not reused and the floor was 512 KB. Floor now 256 KB; fully read responses return to the pool. Tests in SegmentTest.
+- Limit of Android: in Doze without the battery exemption the system cuts network even for a foreground service; the keep-alive setup asks for that exemption.

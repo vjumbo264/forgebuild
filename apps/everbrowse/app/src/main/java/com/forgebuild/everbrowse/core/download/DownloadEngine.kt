@@ -79,6 +79,9 @@ class DownloadEngine(
 
     fun pauseAll() = all().forEach { pause(it.id) }
 
+    /** The phone moved to another network: old sockets are dead, so reconnect at once. */
+    fun networkChanged() = synchronized(lock) { runs.values.toList() }.forEach { it.kick() }
+
     fun resume(id: String) {
         val task = synchronized(lock) {
             val t = tasks[id] ?: return
@@ -192,6 +195,11 @@ class DownloadEngine(
     private class Changed(message: String) : IOException(message)
     private class Fatal(message: String, val needsLink: Boolean = false) : IOException(message)
     private class Throttled(val code: Int, val retryAfterMillis: Long) : IOException("Server returned HTTP $code")
+    /** 401/403/404/410: believed only after several tries, or at once when extra connections can be dropped. */
+    private class Gone(val fatal: Fatal) : IOException(fatal.message)
+
+    /** Retry bookkeeping of one connection. */
+    private class Worker { var failures = 0; var gone = 0 }
 
     private class Opened(val conn: HttpURLConnection, val code: Int, val url: String)
 
@@ -202,7 +210,8 @@ class DownloadEngine(
         private val owned = HashSet<Segment>()
         private var targetWorkers = 1
         private var liveWorkers = 0
-        private var failures = 0
+        @Volatile private var epoch = 0
+        private var refusedAt = 0L
         private var fatal: Fatal? = null
         private var changed: Changed? = null
         private val workers = ArrayList<Thread>()
@@ -217,6 +226,8 @@ class DownloadEngine(
         }
 
         private val halted get() = stopped || abort
+
+        fun kick() { epoch++; disconnectAll() }
 
         private fun disconnectAll() {
             val copy = synchronized(connections) { connections.toList() }
@@ -240,7 +251,7 @@ class DownloadEngine(
                         attempt()
                         return
                     } catch (e: Changed) {
-                        if (hadData && restarts == 0) {
+                        if (hadData || synchronized(lock) { task.downloaded > 0 && task.acceptsRanges }) {
                             throw Fatal("The file on the server is different (${e.message}). Restart to download it from the beginning.")
                         }
                         if (++restarts > 3) throw Fatal("The file keeps changing on the server")
@@ -251,8 +262,12 @@ class DownloadEngine(
                 // paused or removed
             } catch (e: Fatal) {
                 finishWithError(if (e.needsLink) DownloadState.NEEDS_LINK else DownloadState.FAILED, e.message)
+            } catch (e: java.io.FileNotFoundException) {
+                finishWithError(DownloadState.FAILED, STORAGE_LOST)
+            } catch (e: SecurityException) {
+                finishWithError(DownloadState.FAILED, STORAGE_LOST)
             } catch (e: Exception) {
-                finishWithError(DownloadState.FAILED, e.message ?: e.javaClass.simpleName)
+                finishWithError(DownloadState.FAILED, reason(e))
             } finally {
                 stopWorkers()
                 // Also reached on pause: record how far the writers got.
@@ -308,8 +323,8 @@ class DownloadEngine(
             abort = false
             fatal = null
             changed = null
-            failures = 0
-            synchronized(lock) { owned.clear(); liveWorkers = 0 }
+            refusedAt = 0
+            synchronized(lock) { owned.clear(); liveWorkers = 0; task.retryReason = null; task.attempt = 0 }
             val dir = File(task.directory).apply { mkdirs() }
             val part = File(dir, task.partName)
 
@@ -344,6 +359,7 @@ class DownloadEngine(
                     // Spawn only while there is a range to take or split.
                     while (liveWorkers < targetWorkers) {
                         val next = claim() ?: break
+                        next.link = Link.CONNECTING
                         spawn(next to null)
                     }
                 }
@@ -352,6 +368,7 @@ class DownloadEngine(
                 }
                 if (done || fatal != null || changed != null) break
                 Thread.sleep(50)
+                updateState()
                 val now = System.nanoTime()
                 if ((now - lastSave) / 1_000_000 >= config.persistEveryMillis) {
                     lastSave = now
@@ -365,6 +382,7 @@ class DownloadEngine(
                         lastTime = now
                     }
                     publish(task)
+                    regrow(bytes)
                 }
             }
             stopWorkers()
@@ -373,6 +391,35 @@ class DownloadEngine(
             changed?.let { throw it }
             fatal?.let { throw it }
             complete(part)
+        }
+
+        private var grownAt = 0L
+        private var grownBytes = 0L
+
+        private fun regrow(bytes: Long) {
+            val now = System.currentTimeMillis()
+            synchronized(lock) {
+                val wanted = if (task.acceptsRanges && task.total > 0) config.connections.coerceIn(1, 32) else 1
+                if (targetWorkers >= wanted || now - maxOf(refusedAt, grownAt) < config.regrowMillis || bytes <= grownBytes) return
+                targetWorkers++
+                grownAt = now
+                grownBytes = bytes
+            }
+        }
+
+        /** The state follows what the connections are doing. */
+        private fun updateState() {
+            val state = synchronized(lock) {
+                val links = owned.map { it.link }
+                when {
+                    !isOnline() -> DownloadState.WAITING_NETWORK
+                    Link.RECEIVING in links -> DownloadState.DOWNLOADING
+                    Link.RETRYING in links -> DownloadState.RETRYING
+                    else -> if (task.state == DownloadState.WAITING_NETWORK) DownloadState.CONNECTING else task.state
+                }
+            }
+            if (state == DownloadState.RETRYING || state == DownloadState.WAITING_NETWORK) synchronized(lock) { task.speed = 0 }
+            setState(state)
         }
 
         /** Saves segment offsets only after the bytes they describe are durable. */
@@ -450,7 +497,8 @@ class DownloadEngine(
                     conn.outputStream.use { it.write(task.postBody.orEmpty().toByteArray(Charsets.UTF_8)) }
                 }
                 val code = conn.responseCode
-                if (code >= 0) {
+                if (code < 0) throw IOException("No valid answer")
+                run {
                     conn.headerFields.entries.filter { it.key.equals("Set-Cookie", true) }
                         .flatMap { it.value }.forEach { cookies.set(task.profile, url, it) }
                 }
@@ -477,15 +525,16 @@ class DownloadEngine(
             release(o.conn)
             return when (code) {
                 429, 503 -> Throttled(code, retryAfter * 1000)
-                401, 403, 404, 410 -> Fatal("The link no longer works (HTTP $code)", needsLink = havePartial)
+                401, 403, 404, 410 -> Fatal("The link no longer works (HTTP $code)", needsLink = havePartial).let { if (havePartial) Gone(it) else it }
                 416 -> Changed("Range not accepted")
-                in 500..599, 408 -> IOException("Server returned HTTP $code")
+                in 500..599, 408, 425 -> IOException("Server returned HTTP $code")
                 else -> Fatal("Server returned HTTP $code")
             }
         }
 
         /** First request: learns size, range support and validators, and becomes the first worker's stream. */
         private fun probe(): Pair<Segment, Opened> {
+            val worker = Worker()
             while (true) {
                 try {
                     awaitNetwork()
@@ -533,9 +582,17 @@ class DownloadEngine(
                     throw Fatal(e.message ?: "Server refused the request")
                 } catch (e: IOException) {
                     if (halted) throw InterruptedException()
-                    backoff(e)
+                    retryAlone(worker, e, DownloadState.CONNECTING)
                 }
             }
+        }
+
+        /** Retrying while no other connection exists yet. */
+        private fun retryAlone(worker: Worker, e: IOException, after: DownloadState) {
+            if (e is Gone && ++worker.gone >= PERMANENT_TRIES) throw e.fatal
+            setState(if (isOnline()) DownloadState.RETRYING else DownloadState.WAITING_NETWORK)
+            if (!backoff(worker, e)) throw Fatal(reason(e))
+            setState(after)
         }
 
         /** Without a validator, compare some already downloaded bytes with the server before reusing them. */
@@ -543,6 +600,7 @@ class DownloadEngine(
             val seg = synchronized(lock) { task.segments.filter { it.done > 0 }.maxByOrNull { it.done }?.copy() } ?: return
             val size = minOf(seg.done, 4096L).toInt()
             val from = seg.position - size
+            val worker = Worker()
             while (true) {
                 try {
                     awaitNetwork()
@@ -568,7 +626,7 @@ class DownloadEngine(
                     throw e
                 } catch (e: IOException) {
                     if (halted) throw InterruptedException()
-                    backoff(e)
+                    retryAlone(worker, e, DownloadState.DOWNLOADING)
                 }
             }
         }
@@ -582,23 +640,45 @@ class DownloadEngine(
             }
         }
 
-        private fun awaitNetwork() {
-            if (isOnline()) return
-            setState(DownloadState.WAITING_NETWORK)
+        /** Returns true if it had to wait. */
+        private fun awaitNetwork(): Boolean {
+            if (isOnline()) return false
+            if (file == null) setState(DownloadState.WAITING_NETWORK)
             while (!isOnline()) {
                 if (halted) throw InterruptedException()
-                Thread.sleep(200)
+                Thread.sleep(100)
             }
-            setState(if (file == null) DownloadState.CONNECTING else DownloadState.DOWNLOADING)
+            if (file == null) setState(DownloadState.CONNECTING)
+            return true
         }
 
-        /** Counts a failure without progress and sleeps; gives up after maxRetries. */
-        private fun backoff(e: IOException) {
-            if (!isOnline()) return
-            val n = synchronized(lock) { ++failures }
-            if (n > config.maxRetries) throw Fatal(e.message ?: "Network error")
-            val wait = (config.retryBaseMillis shl (n - 1).coerceAtMost(10)).coerceAtMost(config.retryMaxMillis)
-            Thread.sleep(maxOf(wait, (e as? Throttled)?.retryAfterMillis ?: 0))
+        /** Waits before the next attempt: doubling up to the cap. False when the retry limit is used up. */
+        private fun backoff(worker: Worker, e: IOException, segment: Segment? = null): Boolean {
+            if (awaitNetwork()) { worker.failures = 0; return true }
+            val n = ++worker.failures
+            val max = config.maxRetries
+            if (max >= 0 && n > max) return false
+            val wait = maxOf(
+                (config.retryBaseMillis shl (n - 1).coerceAtMost(16)).coerceAtMost(config.retryMaxMillis),
+                (e as? Throttled)?.retryAfterMillis ?: 0,
+            )
+            val started = epoch
+            synchronized(lock) {
+                segment?.link = Link.RETRYING
+                task.retryReason = reason(e)
+                task.attempt = n
+                task.retryAt = System.currentTimeMillis() + wait
+            }
+            publish(task)
+            val until = System.nanoTime() + wait * 1_000_000
+            while (System.nanoTime() < until) {
+                if (halted) throw InterruptedException()
+                // A new network or a lost one ends the wait early.
+                if (epoch != started || !isOnline()) { awaitNetwork(); worker.failures = 0; break }
+                Thread.sleep(minOf(50, wait))
+            }
+            synchronized(lock) { segment?.link = Link.CONNECTING }
+            return true
         }
 
         /** Next range for a free worker: an unowned one, else half of the largest one being fetched. */
@@ -623,59 +703,67 @@ class DownloadEngine(
             w.start()
         }
 
+        /** Leaves if other connections can carry on; the segment is then free for them. */
+        private fun shrink(): Boolean = synchronized(lock) {
+            if (liveWorkers <= 1) false else {
+                targetWorkers = maxOf(1, minOf(targetWorkers, liveWorkers) - 1)
+                refusedAt = System.currentTimeMillis()
+                true
+            }
+        }
+
         private fun work(initial: Segment, initialStream: Opened?) {
             var segment: Segment? = initial
             var stream = initialStream
+            val worker = Worker()
             try {
                 while (segment != null && !halted && fatal == null && changed == null) {
+                    val current: Segment = segment
+                    var failure: IOException? = null
                     try {
-                        fetch(segment, stream)
-                        stream = null
+                        fetch(worker, current, stream)
                         segment = synchronized(lock) {
-                            owned.remove(segment!!)
-                            if (liveWorkers > targetWorkers) null else claim()
+                            current.link = Link.IDLE
+                            owned.remove(current)
+                            if (liveWorkers > targetWorkers) null else claim()?.also { it.link = Link.CONNECTING }
                         }
-                    } catch (e: Throttled) {
-                        stream = null
-                        val leave = synchronized(lock) {
-                            if (liveWorkers > 1) { targetWorkers = maxOf(1, minOf(targetWorkers, liveWorkers) - 1); true } else false
-                        }
-                        if (leave) break
-                        backoff(e)
                     } catch (e: Changed) {
                         changed = e
                     } catch (e: Fatal) {
-                        // Some servers answer 403 to extra connections: shrink before giving up.
-                        val leave = synchronized(lock) {
-                            if (liveWorkers > 1 && e.needsLink) { targetWorkers = maxOf(1, liveWorkers - 1); true } else false
-                        }
-                        if (leave) break
                         fatal = e
                     } catch (e: IOException) {
-                        stream = null
-                        if (halted) break
-                        if (!task.acceptsRanges) {
-                            // One stream that cannot be resumed: start the segment again.
-                            synchronized(lock) { segment!!.done = 0 }
-                        }
-                        awaitNetwork()
-                        backoff(e)
+                        failure = e
+                    } catch (e: RuntimeException) {
+                        failure = IOException(e)
+                    }
+                    stream = null
+                    val e = failure ?: continue
+                    if (halted) break
+                    if (!task.acceptsRanges) {
+                        // One stream that cannot be resumed: start the segment again.
+                        synchronized(lock) { current.done = 0 }
+                    }
+                    val othersReceive = synchronized(lock) { owned.any { it !== current && it.link == Link.RECEIVING } }
+                    // A server that refuses extra connections: use fewer instead of insisting.
+                    if ((e is Throttled || e is Gone || (othersReceive && worker.failures >= 2)) && shrink()) break
+                    if (e is Gone && ++worker.gone >= PERMANENT_TRIES) { fatal = e.fatal; break }
+                    if (!backoff(worker, e, current)) {
+                        if (!shrink()) fatal = Fatal(reason(e))
+                        break
                     }
                 }
-            } catch (e: Fatal) {
-                fatal = e
             } catch (_: InterruptedException) {
             } catch (e: Exception) {
-                if (!halted) fatal = Fatal(e.message ?: e.javaClass.simpleName)
+                if (!halted) fatal = Fatal(reason(e))
             } finally {
                 synchronized(lock) {
-                    segment?.let { owned.remove(it) }
+                    segment?.let { it.link = Link.IDLE; owned.remove(it) }
                     liveWorkers--
                 }
             }
         }
 
-        private fun fetch(segment: Segment, preopened: Opened?) {
+        private fun fetch(worker: Worker, segment: Segment, preopened: Opened?) {
             var o = preopened
             if (o == null) {
                 awaitNetwork()
@@ -684,6 +772,7 @@ class DownloadEngine(
                     if (from >= to) return
                     val validator = task.etag ?: task.lastModified
                     o = open("bytes=$from-${to - 1}", validator)
+                    if ((o.code == 200 || o.code == 206) && portal(o.conn)) { release(o.conn); throw IOException("Web page instead of the file") }
                     if (o.code == 200) { release(o.conn); throw Changed("The file changed on the server") }
                     if (o.code != 206) throw statusError(o, true)
                     val cr = contentRange(o.conn)
@@ -703,8 +792,11 @@ class DownloadEngine(
                 }
             }
             val conn = o.conn
+            val expected = conn.getHeaderFieldLong("Content-Length", -1)
+            var received = 0L
+            var input: InputStream? = null
             try {
-                val input = conn.inputStream
+                input = conn.inputStream
                 val buffer = ByteArray(64 * 1024)
                 while (!halted) {
                     val want = synchronized(lock) { minOf(buffer.size.toLong(), segment.remaining).toInt() }
@@ -721,24 +813,39 @@ class DownloadEngine(
                         }
                         throw IOException("Connection ended early")
                     }
+                    received += n
                     synchronized(lock) {
                         // The end may have moved while reading: another worker took the tail.
                         val take = minOf(n.toLong(), segment.remaining).toInt()
                         if (take > 0) {
                             // Not FileChannel: an interrupt would close it under every other writer.
-                            file!!.seek(segment.position)
-                            file!!.write(buffer, 0, take)
+                            try {
+                                file!!.seek(segment.position)
+                                file!!.write(buffer, 0, take)
+                            } catch (e: IOException) {
+                                val full = File(task.directory).usableSpace < buffer.size * 4L
+                                throw Fatal(if (full) "Not enough free space" else STORAGE_LOST)
+                            }
                             segment.done += take
+                            segment.link = Link.RECEIVING
                             // Without ranges every retry starts over, so partial data is not progress.
-                            if (task.acceptsRanges) failures = 0
+                            if (task.acceptsRanges) { worker.failures = 0; worker.gone = 0; task.retryReason = null; task.attempt = 0 }
                         }
                     }
                 }
                 throw InterruptedException()
             } finally {
-                release(conn)
+                // A response read to its end leaves the socket open for this connection's next part.
+                if (!halted && expected >= 0 && received == expected && input != null) {
+                    synchronized(connections) { connections.remove(conn) }
+                    runCatching { input.close() }
+                } else release(conn)
             }
         }
+
+        private fun portal(c: HttpURLConnection) =
+            c.contentType?.startsWith("text/html", true) == true && !task.mimeType.contains("html") &&
+                !task.fileName.substringAfterLast('.').startsWith("htm", true)
 
         private fun contentRange(c: HttpURLConnection): Pair<Long, Long>? {
             val m = Regex("bytes\\s+(\\d+)-\\d+/(\\d+)").find(c.getHeaderField("Content-Range") ?: "") ?: return null
@@ -747,8 +854,22 @@ class DownloadEngine(
     }
 
     companion object {
+        const val STORAGE_LOST = "Storage access was lost. Allow it, then retry."
+        private const val PERMANENT_TRIES = 3
+
+        /** Plain words for a failure; no class names or stack text reach the screen. */
+        fun reason(e: Throwable): String = when (e) {
+            is java.net.SocketTimeoutException -> "The server stopped responding"
+            is java.net.UnknownHostException -> "Server not found"
+            is java.net.ConnectException, is java.net.NoRouteToHostException -> "Could not connect"
+            is javax.net.ssl.SSLException -> "Secure connection failed"
+            is Throttled -> "The server is busy"
+            is Fatal -> e.message ?: "Download failed"
+            else -> if (e.message?.startsWith("Server returned HTTP 5") == true) "The server had an error" else "The connection closed"
+        }
+
         const val CANNOT_RESUME = "This server cannot resume. Restart to download from the beginning."
-        private val ACTIVE = setOf(DownloadState.CONNECTING, DownloadState.DOWNLOADING, DownloadState.WAITING_NETWORK)
+        private val ACTIVE = setOf(DownloadState.CONNECTING, DownloadState.DOWNLOADING, DownloadState.WAITING_NETWORK, DownloadState.RETRYING)
         private val REDIRECTS = setOf(301, 302, 303, 307, 308)
         private val BINARY = setOf("apk", "zip", "rar", "7z", "tar", "gz", "iso", "bin", "pdf", "mp4", "mkv", "mp3", "exe", "dmg")
         private val FINAL_NAMES = Any()
