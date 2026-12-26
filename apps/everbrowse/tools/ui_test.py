@@ -341,10 +341,10 @@ if brightness() < 200:
 passed("plain page light in light theme")
 
 # Ad blocker: real filter lists, one hidden element and one blocked script.
-os.makedirs("/tmp/site/pagead/js", exist_ok=True)
-open("/tmp/site/pagead/js/adsbygoogle.js", "w").write("window.adRan = true")
-page("ads.html", '''<ins class="adsbygoogle" style="display:block">AD-TEXT</ins><p id="r" style="font-size:40px">wait</p>
-<script src="/pagead/js/adsbygoogle.js"></script><script>setTimeout(function(){r.textContent=window.adRan?"AD-RAN":"AD-STOPPED"},1500)</script>''')
+# Both are generic EasyList rules: /jquery.popunder.js and ##.adsbygoogle-wrapper.
+open("/tmp/site/jquery.popunder.js", "w").write("window.adRan = true")
+page("ads.html", '''<div class="adsbygoogle-wrapper" style="display:block">AD-TEXT</div><p id="r" style="font-size:40px">wait</p>
+<script src="/jquery.popunder.js"></script><script>setTimeout(function(){r.textContent=window.adRan?"AD-RAN":"AD-STOPPED"},1500)</script>''')
 adb("logcat", "-c")
 restart()
 # The first run downloads the lists; wait for the engine to report its rules.
