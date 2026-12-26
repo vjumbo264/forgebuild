@@ -378,7 +378,13 @@ class BrowserTab(
         val urls = List(list.size) { list.getItemAtIndex(it).url }
         val step = BackPolicy.decide(urls, list.currentIndex, redirects.bounced, opener != null)
         when (step) {
-            is Back.Go -> webView.goBackOrForward(step.steps)
+            is Back.Go -> {
+                // Chromium already leaves some redirect entries out of its offsets and refuses
+                // the longer jump, so take the largest one it accepts.
+                var steps = step.steps
+                while (steps < -1 && !webView.canGoBackOrForward(steps)) steps++
+                webView.goBackOrForward(steps)
+            }
             Back.Home -> { load(AddressResolver.HOME_URL); previousWebUrlBeforeHome = null }
             Back.CloseToOpener -> {}
         }

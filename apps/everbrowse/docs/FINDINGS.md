@@ -51,3 +51,6 @@
 - CI run 51866709389 failed: a KDoc containing "image/*" opens a nested Kotlin comment; an inner class cannot be subclassed as tab.TrackingClient. Fixed.
 - G17 cause: openWorkspace() destroyed every WebView. DECISION: keep the other workspaces' tabs alive in memory; disk restore only after process death.
 - G18 cause: address field had no URI keyboard type.
+
+## 2026-12-26 WebView history quirk
+- Script redirects: copyBackForwardList() still lists the hop, but canGoBackOrForward(-2) is false (Chromium skips the entry in offsets). goBack() now lowers the jump until WebView accepts it.
