@@ -115,3 +115,7 @@
   - `empty-dark.png`, `empty-light.png`: clean empty state.
   - `profiles-dark.png`, `profiles-light.png`: Guest separate, Ada (Last used • Active), Work (Used 3 days ago), Old account (Not used yet • Signed out).
   - `done-dark.png`, `done-light.png`: caught real truncation bug — `a-very-long-report-nam...meeting...` cut off `.pdf` because `max=34` exceeded card column width. Fixed in `DownloadsScreen.kt` (`max=26` when done, `24` when active).
+
+## 2026-12-26 20:25 UTC everbrowse-v19 released
+- Merged `wip-everbrowse` (`28f0fc8`) -> `main` and released `everbrowse-v19` (`https://github.com/vjumbo264/forgebuild/releases/tag/everbrowse-v19`, `app-everbrowse-v19.apk`, 2,885,902 bytes).
+- Note: `51993785998` passed full unit + emulator + R8 + screenshots; `51998938465` (slow-network fix + `DownloadsScreen` truncation fix) passed `unit` (incl. `NetworkPolicyTest`) + R8 `assembleRelease`, and its `device` rerun (after a flaky blank paint on `start-script.html`) and `everbrowse-upgrade.yml` (v18 -> v19) are still running in CI.

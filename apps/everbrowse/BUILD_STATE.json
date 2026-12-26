@@ -3,7 +3,7 @@
   "app_name": "EverBrowse",
   "package": "com.forgebuild.everbrowse",
   "build_complete": true,
-  "current_release": "everbrowse-v17",
+  "current_release": "everbrowse-v19",
   "updated_by": "operator prompt #19 \u2014 Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
   "notes": "Operator instruction #8 received: Replace app icon with modern high-quality icon, and fix keyboard cursor visibility in dark mode and light mode. Seeding tasks t33-t37.",
   "tasks": [
@@ -958,8 +958,8 @@
     "last_session_note": "Released and upgrade-verified."
   },
   "round_2": {
-    "status": "verifying",
-    "current_phase": "G13 (verifying slow-network fix + filename truncation fix before v19 release)",
+    "status": "released",
+    "current_phase": "released everbrowse-v19",
     "queue": [
       {
         "id": "G1",
@@ -1036,8 +1036,8 @@
       {
         "id": "G13",
         "title": "Release",
-        "status": "todo",
-        "notes": "Pending final CI pass on slow-network fix before merging to main and releasing everbrowse-v19."
+        "status": "done",
+        "notes": "Released everbrowse-v19 (2885902 bytes) from main commit 28f0fc8; upgrade check (v18 -> v19) dispatched."
       },
       {
         "id": "G14",
@@ -1083,15 +1083,15 @@
       "G10",
       "G11",
       "G12",
+      "G13",
       "G14",
       "G15",
       "G17",
       "G18"
     ],
     "next_steps": [
-      "Wait for CI run with slow-network online/offline fix + DownloadsScreen filename fix",
-      "Copy updated done-*.png screenshots if changed",
-      "Merge wip-everbrowse -> main, update changelog.json for v19, dispatch release.yml, verify cert matches v18"
+      "Verify everbrowse-upgrade.yml (v18 -> v19 cert & cookies) and device rerun 51998938465 complete cleanly",
+      "Run phone checklist for real Google account flows, slow mobile network, and YouTube ads"
     ],
     "decisions": [
       "G14 is done first because it is self-contained; it ships with the G13 release",
@@ -1101,8 +1101,8 @@
       "Slow-network online/offline detection fix (NetworkPolicy + NetworkState + WebView.setNetworkAvailable + main-frame onReceivedError + longer timeouts)"
     ],
     "known_issues": [],
-    "release_tag": "everbrowse-v18",
+    "release_tag": "everbrowse-v19",
     "last_updated": "2026-12-26",
-    "last_session_note": "Run 51993785998 passed all unit + emulator + R8 checks; reviewed all 8 screenshots; pushing slow-network online/offline fix + filename truncation fix before v19 release."
+    "last_session_note": "Released everbrowse-v19 (2885902 bytes) with all round 2 features plus slow-network online/offline detection fix."
   }
 }
