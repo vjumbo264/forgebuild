@@ -102,6 +102,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -1226,14 +1228,20 @@ class MainActivity : ComponentActivity() {
                                         backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
                                     )
                                     CompositionLocalProvider(LocalTextSelectionColors provides addressSelectionColors) {
+                                        // A separate field appears only while editing, so the tap that opens
+                                        // it cannot write the old link back into the empty box.
+                                        if (editing) {
+                                            val focus = remember { FocusRequester() }
+                                            var focused by remember { mutableStateOf(false) }
+                                            LaunchedEffect(Unit) { focus.requestFocus() }
                                         BasicTextField(
-                                            value = if (editing) draft else TextFieldValue(addressText),
-                                            onValueChange = { if (editing) draft = it },
-                                            modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
-                                                if (focus.isFocused && !editing) draft = TextFieldValue("")
-                                                editing = focus.isFocused
+                                            value = draft,
+                                            onValueChange = { draft = it },
+                                            modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { state ->
+                                                if (state.isFocused) focused = true
+                                                else if (focused) editing = false
                                             },
-                                            singleLine = true,
+                                             singleLine = true,
                                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
@@ -1245,10 +1253,19 @@ class MainActivity : ComponentActivity() {
                                                 if (typed.isNotBlank()) {
                                                     keyboardController?.hide()
                                                     focusManager.clearFocus()
+                                                    editing = false
                                                     tab?.load(typed)
                                                 }
                                             })
                                         )
+                                        } else {
+                                            Text(
+                                                addressText,
+                                                modifier = Modifier.fillMaxWidth().clickable { draft = TextFieldValue(""); editing = true },
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface))
+                                        }
                                     }
                                 }
 
@@ -1330,13 +1347,13 @@ class MainActivity : ComponentActivity() {
             ) {
                 if (tab != null) {
                     if (editing) {
-                        BackHandler { focusManager.clearFocus() }
+                        BackHandler { editing = false; focusManager.clearFocus() }
                         Box(Modifier.fillMaxSize().zIndex(1f)) {
                             AddressOverlay(
                                 query = draft.text,
                                 page = tab.takeIf { !it.isHomePage }?.let { it.displayTitle to it.currentUrl },
                                 data = data,
-                                onOpen = { keyboardController?.hide(); focusManager.clearFocus(); tab.load(it) },
+                                onOpen = { keyboardController?.hide(); focusManager.clearFocus(); editing = false; tab.load(it) },
                                 onFill = { draft = TextFieldValue(it, TextRange(it.length)) })
                         }
                     }

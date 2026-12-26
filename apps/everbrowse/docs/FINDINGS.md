@@ -59,3 +59,6 @@
 - Released everbrowse-v18 (2820074 bytes); upgrade run 51872991712: same certificate as v17, cookies survived.
 - Mistake to avoid: release.yml was once dispatched while main lacked the merge (cancelled before publishing). Check origin/main before dispatching.
 - Intent: G3 (focus overlay, ranked history, online suggestions).
+
+## 2026-12-26 G3 overlay bug (run 51873569777)
+- Cause: the address field swapped its value from the URL to empty on focus; the same tap then sent the old URL back through onValueChange, so the current-page card never showed. Fix: show Text until tapped, then a fresh field.
