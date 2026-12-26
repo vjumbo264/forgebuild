@@ -32,10 +32,11 @@ def wait(label, seconds=40):
     sys.exit(f"Error: '{label}' not on screen: " + " | ".join(re.findall(r'(?:text|content-desc)="([^"]+)"', screen()))[:1500])
 
 def scroll_to(label):
-    for _ in range(6):
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+    for _ in range(12):
         if find(label):
             return
-        adb("shell", "input", "swipe", "500", "1500", "500", "700", "300")
+        adb("shell", "input", "swipe", str(w // 2), str(h * 3 // 4), str(w // 2), str(h // 3), "400")
         time.sleep(2)
 
 def tap(label):
@@ -487,6 +488,9 @@ passed("popup tab Back after restore returns to the opener")
 
 # Screenshots of every state in both themes.
 os.makedirs("/tmp/shots", exist_ok=True)
+# A phone-sized screen, so the pictures can be judged.
+adb("shell", "wm", "size", "1080x2340")
+adb("shell", "wm", "density", "420")
 for name in ("active", "done", "empty", "profiles"):
     for theme, dark in (("light", "false"), ("dark", "true")):
         adb("shell", "am", "force-stop", PKG)
