@@ -119,3 +119,7 @@
 ## 2026-12-26 20:25 UTC everbrowse-v19 released
 - Merged `wip-everbrowse` (`28f0fc8`) -> `main` and released `everbrowse-v19` (`https://github.com/vjumbo264/forgebuild/releases/tag/everbrowse-v19`, `app-everbrowse-v19.apk`, 2,885,902 bytes).
 - Note: `51993785998` passed full unit + emulator + R8 + screenshots; `51998938465` (slow-network fix + `DownloadsScreen` truncation fix) passed `unit` (incl. `NetworkPolicyTest`) + R8 `assembleRelease`, and its `device` rerun (after a flaky blank paint on `start-script.html`) and `everbrowse-upgrade.yml` (v18 -> v19) are still running in CI.
+
+## Round 3
+- D1 root cause (code reading): DownloadEngine counted failures in ONE counter shared by all connections and gave up after maxRetries=8, so one drop across 8 connections plus one more error failed the whole download; even a single connection gave up after about 2 minutes. Disk write errors were retried like network errors.
+- Permissions root cause: AndroidManifest declared no CAMERA, RECORD_AUDIO or location permission and nothing requested them at runtime, so approved sites still got nothing.

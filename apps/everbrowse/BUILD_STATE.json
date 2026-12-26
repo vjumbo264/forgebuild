@@ -1104,5 +1104,26 @@
     "release_tag": "everbrowse-v19",
     "last_updated": "2026-12-26",
     "last_session_note": "Released everbrowse-v19 (2885902 bytes) with all round 2 features plus slow-network online/offline detection fix."
+  },
+  "round_3": {
+    "status": "in_progress",
+    "queue": [
+      "U1",
+      "D1",
+      "D2",
+      "P1 site permissions",
+      "U2",
+      "U3",
+      "A1"
+    ],
+    "next_steps": [
+      "D1"
+    ],
+    "decisions": [
+      "D1/D2/permissions first: they are functional bugs and U1 screenshots can be taken from the existing CI flow"
+    ],
+    "known_issues": [],
+    "release_tag": null,
+    "last_session_note": "started"
   }
 }
