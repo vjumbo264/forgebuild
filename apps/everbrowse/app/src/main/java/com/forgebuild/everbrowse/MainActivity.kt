@@ -11,6 +11,7 @@ import com.forgebuild.everbrowse.app.Favicons
 import com.forgebuild.everbrowse.app.PageFeatures
 import com.forgebuild.everbrowse.app.originOf
 import com.forgebuild.everbrowse.core.SitePerms
+import com.forgebuild.everbrowse.ui.BrowserBottomBar
 import com.forgebuild.everbrowse.core.Adblock
 import com.forgebuild.everbrowse.core.hostOf
 import com.forgebuild.everbrowse.core.download.Plan
@@ -503,7 +504,7 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(name) { kotlinx.coroutines.delay(5000); startedName = null }
                             if (!showDownloadsSheet) androidx.compose.foundation.layout.Box(
                                 Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
-                                StartedBar(name, { startedName = null; showSettings = false; showDownloadsSheet = true })
+                                StartedBar(name, { startedName = null; showSettings = false; showDownloadsSheet = true }, Modifier.padding(bottom = 80.dp))
                             }
                         }
                         promptFor?.let { pending ->
@@ -1416,47 +1417,6 @@ class MainActivity : ComponentActivity() {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(s.xxs)
                     ) {
-                        // 1. Hamburger Menu & Tabs Button with Tab Count Badge
-                        BadgedBox(
-                            badge = {
-                                if (tabs.size > 1) {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    ) {
-                                        Text(
-                                            text = "${tabs.size}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        ) {
-                            IconButton(onClick = onOpenDrawer) {
-                                Icon(
-                                    imageVector = EngineIcons.Menu,
-                                    contentDescription = "Menu and tabs",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-
-                        // 2. Home Button
-                        IconButton(
-                            onClick = {
-                                tab?.load(AddressResolver.HOME_URL)
-                                addressText = ""
-                            }
-                        ) {
-                            Icon(
-                                imageVector = EngineIcons.Home,
-                                contentDescription = "Home page",
-                                tint = if (tab?.isHomePage == true) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
                         // 3. Compact Search & URL Input Bar: Floating pill with leading site/security badge
                         Surface(
                             shape = CircleShape,
@@ -1597,17 +1557,6 @@ class MainActivity : ComponentActivity() {
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-
-                        // 6. New Tab Quick Button
-                        IconButton(
-                            onClick = { newTab(AddressResolver.HOME_URL) }
-                        ) {
-                            Icon(
-                                imageVector = EngineIcons.Add,
-                                contentDescription = "New tab",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
 
                     // --- Expressive Loading Progress ---
@@ -1681,6 +1630,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+
+            if (!editing) BrowserBottomBar(
+                tabCount = tabs.size,
+                atHome = tab?.isHomePage == true,
+                downloading = DownloadCoordinator.activeCount,
+                onHome = { tab?.load(AddressResolver.HOME_URL); addressText = "" },
+                onNewTab = { newTab(AddressResolver.HOME_URL) },
+                onDownloads = { showDownloadsSheet = true },
+                onMenu = onOpenDrawer)
         }
     }
 

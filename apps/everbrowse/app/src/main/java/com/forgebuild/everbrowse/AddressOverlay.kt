@@ -18,6 +18,7 @@ import com.forgebuild.engine.ui.icons.EngineIcons
 import com.forgebuild.everbrowse.app.BrowserData
 import com.forgebuild.everbrowse.core.Suggest
 import com.forgebuild.everbrowse.core.Suggestion
+import com.forgebuild.everbrowse.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -50,21 +51,19 @@ fun AddressOverlay(
         LazyColumn {
             if (page != null && query.isEmpty()) item {
                 val (title, url) = page
-                ListItem(
-                    leadingContent = { Icon(EngineIcons.Language, null) },
-                    headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis) })
-                Row(Modifier.padding(horizontal = 8.dp)) {
-                    IconButton(onClick = { onFill(url) }) { Icon(Glyphs.Edit, "Edit address") }
-                    TextButton(onClick = {
-                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", url))
-                    }) { Text("Copy link") }
-                    TextButton(onClick = {
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
-                        context.startActivity(Intent.createChooser(send, "Share link"))
-                    }) { Text("Share") }
+                Group(modifier = Modifier.padding(vertical = 8.dp)) {
+                    Item(title, url)
+                    Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButton(onClick = { onFill(url) }) { Icon(Glyphs.Edit, "Edit address") }
+                        TextButton(onClick = {
+                            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", url))
+                        }) { Text("Copy link") }
+                        TextButton(onClick = {
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+                            context.startActivity(Intent.createChooser(send, "Share link"))
+                        }) { Text("Share") }
+                    }
                 }
-                HorizontalDivider()
             }
             items(local) { s ->
                 ListItem(
