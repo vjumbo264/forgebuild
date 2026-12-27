@@ -24,8 +24,9 @@ class DownloadService : Service() {
         if (wake == null) wake = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "everbrowse:download").apply { setReferenceCounted(false); acquire() }
         @Suppress("DEPRECATION")
+        val wifiMode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
         if (wifi == null) wifi = applicationContext.getSystemService(WifiManager::class.java)
-            .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "everbrowse:download").apply { setReferenceCounted(false); acquire() }
+            .createWifiLock(wifiMode, "everbrowse:download").apply { setReferenceCounted(false); acquire() }
     }
 
     override fun onDestroy() {

@@ -5,6 +5,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -24,7 +26,7 @@ import com.forgebuild.everbrowse.core.download.Plan
 import com.forgebuild.everbrowse.core.download.Link
 import com.forgebuild.everbrowse.ui.*
 
-private enum class Filter(val label: String) { ALL("All"), ACTIVE("Downloading"), DONE("Completed"), FAILED("Failed") }
+private enum class Filter(val label: String) { ALL("All"), ACTIVE("Active"), DONE("Done"), FAILED("Failed") }
 private enum class Sort(val label: String) { NEWEST("Newest"), NAME("Name"), SIZE("Size") }
 
 private val DownloadRecord.running
@@ -104,8 +106,31 @@ fun DownloadsScreen(
                     TextButton(onClick = { selected = shown.map { it.id }.toSet() }) { Text("Select all") }
                 }
             }
-            if (searching) OutlinedTextField(search, { search = it }, placeholder = { Text("Search downloads") }, singleLine = true,
-                shape = CircleShape, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            if (searching) Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp)
+            ) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(EngineIcons.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(12.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (search.isEmpty()) Text("Search downloads", style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        BasicTextField(
+                            value = search,
+                            onValueChange = { search = it },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                    if (search.isNotEmpty()) IconButton(onClick = { search = "" }) {
+                        Icon(EngineIcons.Close, "Clear search", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             Chips {
                 Filter.entries.forEach { f -> FilterChip(filter == f, { filter = f }, { Text(f.label) }) }
                 Category.entries.forEach { c ->
@@ -248,8 +273,15 @@ private fun DownloadCard(
                 IconButton(onClick = onCancel) { Icon(EngineIcons.Close, "Cancel") }
             }
             if (!done) {
-                ConnectionBar(r.parts, r.progress, r.status == DownloadStatus.FAILED,
-                    Modifier.fillMaxWidth().padding(end = 8.dp).height(20.dp))
+                ConnectionBar(
+                    parts = r.parts,
+                    progress = r.progress,
+                    failed = r.status == DownloadStatus.FAILED,
+                    paused = r.status == DownloadStatus.PAUSED,
+                    waiting = r.waitingNetwork,
+                    retrying = r.retrying,
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp).height(18.dp)
+                )
                 val state = when {
                     r.needsLink -> "Link expired"
                     r.status == DownloadStatus.FAILED -> "Failed: ${r.errorMessage ?: "unknown error"}"
@@ -259,8 +291,12 @@ private fun DownloadCard(
                     r.status == DownloadStatus.PENDING -> "Queued"
                     else -> r.detail().ifEmpty { "Connecting" }
                 }
-                Text(state, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
-                    color = if (r.status == DownloadStatus.FAILED) MaterialTheme.colorScheme.error else muted)
+                val stateColor = when {
+                    r.status == DownloadStatus.FAILED || r.needsLink -> MaterialTheme.colorScheme.error
+                    r.waitingNetwork || r.retrying -> MaterialTheme.colorScheme.tertiary
+                    else -> muted
+                }
+                Text(state, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = stateColor)
             }
             if (r.status == DownloadStatus.FAILED || (details && !done)) Row(Modifier.horizontalScroll(rememberScrollState())) {
                 if (!r.referer.isNullOrBlank()) TextButton(onClick = onRefresh) { Text("Refresh from browser") }
@@ -268,23 +304,38 @@ private fun DownloadCard(
                 if (r.status == DownloadStatus.FAILED) TextButton(onClick = onRestart) { Text("Restart") }
                 TextButton(onClick = onDelete) { Text("Delete") }
             }
-            if (!done && r.parts.isNotEmpty()) TextButton(onClick = { details = !details }) {
+            if (!done && r.parts.isNotEmpty()) TextButton(
+                onClick = { details = !details },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.heightIn(min = 40.dp)
+            ) {
                 Text(if (details) "Hide connections" else "Connections (${r.parts.count { it.link != Link.IDLE }} active)")
             }
-            if (details && !done) r.parts.sortedBy { it.start }.forEachIndexed { i, p ->
-                val doing = when {
-                    p.fill >= 1f -> "Done"
-                    !r.running -> "Stopped"
-                    p.link == Link.CONNECTING -> "Connecting"
-                    p.link == Link.RECEIVING -> "Receiving"
-                    p.link == Link.RETRYING -> "Retrying"
-                    else -> "Waiting"
-                }
-                Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 4.dp)) {
-                    Text("Part ${i + 1}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                    Text("${(p.fill * 100).toInt()}% of ${size((p.length * r.totalBytes).toLong())}",
-                        Modifier.weight(2f), style = MaterialTheme.typography.labelMedium, color = muted)
-                    Text(doing, style = MaterialTheme.typography.labelMedium, color = muted)
+            if (details && !done) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(end = 8.dp, bottom = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                )
+                r.parts.sortedBy { it.start }.forEachIndexed { i, p ->
+                    val doing = when {
+                        p.fill >= 1f -> "Done"
+                        !r.running -> "Stopped"
+                        p.link == Link.CONNECTING -> "Connecting"
+                        p.link == Link.RECEIVING -> "Receiving"
+                        p.link == Link.RETRYING -> "Retrying"
+                        else -> "Waiting"
+                    }
+                    val doingColor = when {
+                        p.fill >= 1f -> MaterialTheme.colorScheme.primary
+                        p.link == Link.RETRYING -> MaterialTheme.colorScheme.tertiary
+                        else -> muted
+                    }
+                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, bottom = 4.dp)) {
+                        Text("Part ${i + 1}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        Text("${(p.fill * 100).toInt()}% of ${size((p.length * r.totalBytes).toLong())}",
+                            Modifier.weight(2f), style = MaterialTheme.typography.labelMedium, color = muted)
+                        Text(doing, style = MaterialTheme.typography.labelMedium, color = doingColor)
+                    }
                 }
             }
         }

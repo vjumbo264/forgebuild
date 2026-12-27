@@ -246,7 +246,7 @@ def live_download():
     time.sleep(6)
     tap("Open downloads")
     shot("34-live-segments")
-    time.sleep(24)
+    time.sleep(16)
     shot("35-live-segments-later")
     tap("Connections (8 active)")
     shot("37-live-connections")

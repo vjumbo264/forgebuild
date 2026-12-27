@@ -53,7 +53,30 @@ fun ProfilesScreen(
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    Group { Item("Guest", tabs(tabCount(null)) + if (active == null) " • Active" else "", { onEnter(null) }) }
+                    Group {
+                        Row(
+                            Modifier.clickable { onEnter(null) }.fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("G", style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                            }
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text("Guest", style = MaterialTheme.typography.titleMedium)
+                                Text(tabs(tabCount(null)) + if (active == null) " • Active" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                 }
                 itemsIndexed(profiles, key = { _, p -> p.id }) { index, p ->
                     Group {

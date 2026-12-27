@@ -50,8 +50,10 @@ fun SettingsScreen(
                                 label = { Text(c.name.lowercase().replaceFirstChar(Char::uppercase)) })
                         }
                     }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     SwitchItem("Force dark on websites", "Darkens sites without a dark theme while the app is dark",
                         darkenUnsupported, onDarkenUnsupported)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     var slider by remember(scale) { mutableFloatStateOf(scale.toFloat()) }
                     Item("Website scale ${slider.toInt()}%") { TextButton(onClick = { slider = 100f; onScale(100) }) { Text("Reset") } }
                     Slider(slider, { slider = (it / 5).roundToInt() * 5f }, Modifier.padding(horizontal = 16.dp),
@@ -59,12 +61,14 @@ fun SettingsScreen(
                 }
                 Group("Browsing") {
                     SwitchItem("Ad blocker", "Some ads, including YouTube video ads, can still appear.", adblock, onAdblock)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     SwitchItem("Search suggestions", "Sends what you type to Google, never web addresses",
                         onlineSuggestions, onOnlineSuggestions)
                 }
                 Group("Downloads") {
                     SwitchItem("Ask before downloading", "Name, size and place, with Start or Download later",
                         downloadPrompt, onDownloadPrompt)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     var limit by remember { mutableIntStateOf(DownloadCoordinator.retryLimit) }
                     Item("Retry limit", "Failed tries in a row before a download stops")
                     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -72,10 +76,13 @@ fun SettingsScreen(
                             FilterChip(limit == value, { limit = value; DownloadCoordinator.retryLimit = value }, { Text(label) })
                         }
                     }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     var connections by remember { mutableIntStateOf(DownloadCoordinator.connections) }
                     Stepper("Connections per file", connections, 1, 16) { connections = it; DownloadCoordinator.connections = it }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     var active by remember { mutableIntStateOf(DownloadCoordinator.maxActive) }
                     Stepper("Downloads at once", active, 1, 6) { active = it; DownloadCoordinator.maxActive = it }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     var editFolder by remember { mutableStateOf(false) }
                     Item("Folder", "Download/$downloadFolder", { editFolder = true })
                     if (editFolder) {
@@ -90,6 +97,7 @@ fun SettingsScreen(
                 }
                 Group("Your data") {
                     Item("History", "Search, remove or clear", onHistory)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Item("Backup and restore", "Encrypted backup to a folder you choose", onBackup)
                 }
                 Group("Background") {
