@@ -1332,8 +1332,13 @@ class MainActivity : ComponentActivity() {
         (tabs + parked.values.flatMap { it.first }).forEach { it.webView.keepLive = false }
     }
 
-    override fun onStop() {
+    // Set on pause, not on stop: the window can go invisible before onStop runs.
+    override fun onPause() {
         tabs.getOrNull(activeTabIndex)?.takeIf { !it.isHomePage }?.webView?.keepLive = true
+        super.onPause()
+    }
+
+    override fun onStop() {
         persistNow()
         data.profiles.activate(data.profiles.active)
         WebProfiles.flush()

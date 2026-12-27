@@ -4,10 +4,10 @@ import com.forgebuild.everbrowse.core.*
 
 enum class DownloadState { QUEUED, CONNECTING, DOWNLOADING, WAITING_NETWORK, RETRYING, PAUSED, NEEDS_LINK, COMPLETED, FAILED }
 
-/** Byte range [start, end) of the target file; end = -1 while the size is unknown. */
 /** What the connection working on a segment is doing right now. Not saved. */
 enum class Link { IDLE, CONNECTING, RECEIVING, RETRYING }
 
+/** Byte range [start, end) of the target file; end = -1 while the size is unknown. */
 class Segment(var start: Long, var end: Long, var done: Long = 0L) {
     var link = Link.IDLE
     val position: Long get() = start + done
