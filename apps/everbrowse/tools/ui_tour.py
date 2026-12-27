@@ -85,6 +85,10 @@ def gallery(name):
     time.sleep(4)
 
 def step(f):
+    # Every step starts from no open tabs, so one page's dialog cannot cover the next step.
+    adb("shell", "am", "force-stop", PKG)
+    if f.__name__ != "onboarding":
+        adb("shell", "run-as %s rm -rf files/browser/tabs" % PKG)
     try:
         f()
         print("NOTE shot", f.__name__, theme, flush=True)
@@ -202,14 +206,16 @@ def context_menu():
     key("KEYCODE_BACK")
 
 def prompt():
-    start("evtest.bin")
+    name = f"evtest-{theme}.bin"
+    open("/tmp/site/" + name, "wb").write(os.urandom(2_000_000))
+    start(name)
     wait("Start", "Download")
     time.sleep(2)
     shot("21-download-prompt")
     tap("Start", "Download")
     shot("22-download-started")
     time.sleep(4)
-    start("evtest.bin")
+    start(name)
     wait("Overwrite")
     shot("23-duplicate")
     tap("Cancel")
@@ -234,7 +240,7 @@ def downloads_detail():
     shot("33-connection-list")
 
 def live_download():
-    start("slow.bin")
+    start(f"slow-{theme}.bin")
     tap("Start")
     time.sleep(6)
     tap("Open downloads")
@@ -267,7 +273,7 @@ class Slow(SimpleHTTPRequestHandler):
     """slow.bin honours ranges and trickles, one part slower, so splits can be photographed."""
     size = 24_000_000
     def do_GET(self):
-        if not self.path.startswith("/slow.bin"):
+        if not self.path.startswith("/slow"):
             return super().do_GET()
         m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
         a, b = (int(m[1]), int(m[2]) if m[2] else self.size - 1) if m else (0, self.size - 1)

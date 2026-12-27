@@ -135,3 +135,7 @@
 ## Site permissions and background polling
 - Permissions are already stored once for all profiles (SitePerms). Found: closing the question saved a Block for every profile; a tab opened with a link loaded before the Notification script was attached. Both fixed. Victor's exact site is unknown. WebView has no Web Push, so a site that needs a push subscription can still report failure.
 - Polling: the page is told it is hidden when the app leaves the screen. Only the active tab now stays "visible" (LiveWebView). Costs some battery; Doze can still cut network without the battery exemption.
+
+## Round 3, resumed session (2026-12-27)
+- CI run 52028781204 failed on STAYED-LIVE: the page got one hidden event. Decision: set keepLive in onPause, because the window can go invisible before onStop.
+- Screenshot review: download card cut "of 500.0 MB" and the file name; buttons moved to their own row. A leftover alert() tab hid context menu, live segment and page error shots; the tour now clears tabs between steps.

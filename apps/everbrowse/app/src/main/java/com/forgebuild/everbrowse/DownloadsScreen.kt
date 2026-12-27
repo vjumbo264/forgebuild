@@ -225,7 +225,8 @@ private fun DownloadCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Glyphs.of(r.category), r.category.folder, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(Plan.middle(r.fileName, if (done) 26 else 24), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // An unfinished download gets the full width for its name; its buttons sit below.
+                    Text(Plan.middle(r.fileName, if (done) 26 else 36), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (done) size(r.totalBytes) else "${size(r.downloadedBytes)} of ${size(r.totalBytes)}",
                         style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1)
@@ -233,19 +234,21 @@ private fun DownloadCard(
                 if (done) {
                     IconButton(onClick = { DownloadCoordinator.shareFile(context, r) }) { Icon(Glyphs.Share, "Share") }
                     IconButton(onClick = onDelete) { Icon(EngineIcons.Delete, "Delete") }
-                } else {
-                    if (r.totalBytes > 0) Text("${(r.progress * 100).toInt()}%", style = MaterialTheme.typography.titleLarge)
-                    if (r.running) IconButton(onClick = { DownloadCoordinator.pauseDownload(context, r.id) }) { Icon(Glyphs.Pause, "Pause") }
-                    else IconButton(onClick = { DownloadCoordinator.resumeDownload(context, r.id) }) {
-                        Icon(if (r.status == DownloadStatus.FAILED) EngineIcons.Refresh else Glyphs.Play,
-                            if (r.status == DownloadStatus.FAILED) "Retry" else "Resume")
-                    }
-                    IconButton(onClick = onCancel) { Icon(EngineIcons.Close, "Cancel") }
                 }
+            }
+            if (!done) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (r.totalBytes > 0) "${(r.progress * 100).toInt()}%" else "",
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                if (r.running) IconButton(onClick = { DownloadCoordinator.pauseDownload(context, r.id) }) { Icon(Glyphs.Pause, "Pause") }
+                else IconButton(onClick = { DownloadCoordinator.resumeDownload(context, r.id) }) {
+                    Icon(if (r.status == DownloadStatus.FAILED) EngineIcons.Refresh else Glyphs.Play,
+                        if (r.status == DownloadStatus.FAILED) "Retry" else "Resume")
+                }
+                IconButton(onClick = onCancel) { Icon(EngineIcons.Close, "Cancel") }
             }
             if (!done) {
                 ConnectionBar(r.parts, r.progress, r.status == DownloadStatus.FAILED,
-                    Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp).height(20.dp))
+                    Modifier.fillMaxWidth().padding(end = 8.dp).height(20.dp))
                 val state = when {
                     r.needsLink -> "Link expired"
                     r.status == DownloadStatus.FAILED -> "Failed: ${r.errorMessage ?: "unknown error"}"
