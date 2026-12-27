@@ -231,7 +231,8 @@ private fun DownloadCard(
                         if (done) size(r.totalBytes) else "${size(r.downloadedBytes)} of ${size(r.totalBytes)}",
                         style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1)
                 }
-                if (done) {
+                // While selecting, the bar at the bottom is the only place to act.
+                if (done && !selecting) {
                     IconButton(onClick = { DownloadCoordinator.shareFile(context, r) }) { Icon(Glyphs.Share, "Share") }
                     IconButton(onClick = onDelete) { Icon(EngineIcons.Delete, "Delete") }
                 }
