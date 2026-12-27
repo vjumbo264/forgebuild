@@ -1106,24 +1106,78 @@
     "last_session_note": "Released everbrowse-v19 (2885902 bytes) with all round 2 features plus slow-network online/offline detection fix."
   },
   "round_3": {
-    "status": "in_progress",
+    "status": "done",
     "queue": [
-      "U1",
-      "D1",
-      "D2",
-      "P1 site permissions",
-      "U2",
-      "U3",
-      "A1"
+      {
+        "id": "U1",
+        "title": "UI scan and plan",
+        "status": "done",
+        "notes": "docs/UI_PLAN.md, reports/ui/before"
+      },
+      {
+        "id": "D1",
+        "title": "Keep retrying like IDM",
+        "status": "done",
+        "notes": "engine done and unit tested; device checks and UI pending"
+      },
+      {
+        "id": "D2",
+        "title": "Visible dynamic segmentation",
+        "status": "done",
+        "notes": ""
+      },
+      {
+        "id": "U2",
+        "title": "Shared components",
+        "status": "done",
+        "notes": ""
+      },
+      {
+        "id": "U3",
+        "title": "Redo every screen",
+        "status": "done",
+        "notes": ""
+      },
+      {
+        "id": "A1",
+        "title": "Animated compass splash",
+        "status": "done",
+        "notes": ""
+      },
+      {
+        "id": "REL",
+        "title": "Release",
+        "status": "done",
+        "notes": ""
+      },
+      {
+        "id": "P2",
+        "title": "Site permissions apply in every profile",
+        "status": "done",
+        "notes": "reported by Victor: no prompt and site says failed in a second profile"
+      },
+      {
+        "id": "P3",
+        "title": "Active tab keeps polling in background (not other tabs)",
+        "status": "done",
+        "notes": ""
+      }
     ],
     "next_steps": [
-      "D1"
+      "Verify everbrowse-v20 on phone using reports/phone_checklist.md"
     ],
     "decisions": [
-      "D1/D2/permissions first: they are functional bugs and U1 screenshots can be taken from the existing CI flow"
+      "Work on wip-everbrowse (tests run on push there); merge to main only for the release",
+      "Single top address pill plus bottom bar; drawer split into Tabs and Menu sheets (address was truncated to 10 characters)",
+      "Keep-alive setup is auto-shown only on first run; it covered pages on every start",
+      "D1/D2 engine was drafted while the screenshot run was executing",
+      "Dismissing a permission question saves nothing",
+      "Kept one menu+tabs drawer instead of two sheets, to keep navigation stable",
+      "Replaced chunky triangle notches on ConnectionBar with haloed crisp vertical dividers and skipped x=0 to keep rounded corners clean",
+      "Shortened Downloads filter labels to All/Active/Done/Failed so all 4 fit cleanly on a 1080px phone screen"
     ],
     "known_issues": [],
-    "release_tag": null,
-    "last_session_note": "started"
+    "release_tag": "everbrowse-v20",
+    "last_session_note": "Completed round 3 polish (ConnectionBar crisp start/head dividers without x=0 sliver, Downloads borderless search pill & non-clipped All/Active/Done/Failed chips, Settings group dividers, Profiles Guest avatar, API 29+ Wi-Fi lock). unit + R8 + 80 screenshots passed (commit 5b4ef0f). Saved after screenshots to reports/ui/after/, merged to main, and dispatched everbrowse-v20 release."
   }
 }

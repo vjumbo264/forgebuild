@@ -45,7 +45,7 @@ import androidx.compose.runtime.setValue
 class BrowserTab(
     val id: Long,
     context: Context,
-    initialUrl: String = AddressResolver.HOME_URL,
+    private val initialUrl: String = AddressResolver.HOME_URL,
     val isNewWindow: Boolean = false,
     /** WebView profile this tab lives in; null = guest (default profile). */
     val profileId: String? = null,
@@ -62,6 +62,8 @@ class BrowserTab(
     var currentUrl by mutableStateOf(if (isHomePage) AddressResolver.HOME_URL else initialUrl)
     var title by mutableStateOf(if (isHomePage) "Home" else if (isNewWindow) "Loading..." else "")
     var isLoading by mutableStateOf(isNewWindow)
+    /** Why the main page did not load; cleared when another load starts. */
+    var loadError by mutableStateOf<String?>(null)
     var progress by mutableIntStateOf(if (isNewWindow) 10 else 100)
     var isDesktopMode by mutableStateOf(false)
     /** The page address, readable from WebView's background threads. */
@@ -112,7 +114,7 @@ class BrowserTab(
     private val mobileUserAgent: String
 
     @SuppressLint("SetJavaScriptEnabled")
-    val webView: WebView = WebView(context).apply {
+    val webView: LiveWebView = LiveWebView(context).apply {
         // Must come first: a WebView cannot change profile once it has been used.
         WebProfiles.attach(this, profileId)
         // Solid opaque background: DO NOT set Color.TRANSPARENT as it breaks hardware-accelerated
@@ -158,10 +160,9 @@ class BrowserTab(
     var restoredFromState = false
         private set
 
-    init {
-        if (!isHomePage && initialUrl.isNotBlank()) {
-            load(initialUrl)
-        }
+    /** Loads the first page. Called once the tab is wired, so that page gets every feature. */
+    fun start() {
+        if (!isHomePage && initialUrl.isNotBlank()) load(initialUrl)
     }
 
     /** Sites with their own dark style use it; others are darkened unless the user said not to. */

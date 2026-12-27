@@ -3,4 +3,11 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">?android:attr/isLightTheme</item>
     </style>
+    <!-- Launch screen; the app theme takes over once the first screen is ready. -->
+    <style name="Theme.EverBrowse.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_compass_animated</item>
+        <item name="windowSplashScreenAnimationDuration">800</item>
+        <item name="postSplashScreenTheme">@style/Theme.ForgeBuild</item>
+    </style>
 </resources>

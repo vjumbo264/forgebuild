@@ -36,6 +36,11 @@ def wait(label, seconds=40):
         if other:
             adb("shell", "input", "tap", *map(str, other))
         time.sleep(2)
+    os.makedirs("/tmp/shots", exist_ok=True)
+    with open("/tmp/shots/failure.png", "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    for line in adb("logcat", "-d", "-s", "chromium:*", "cr_*:*", "AndroidRuntime:E").splitlines()[-12:]:
+        print("NOTE log", line[:250])
     sys.exit(f"Error: '{label}' not on screen: " + " | ".join(re.findall(r'(?:text|content-desc)="([^"]+)"', screen()))[:1500])
 
 def scroll_to(label):
@@ -204,7 +209,7 @@ page("menu.html", '<a style="display:block;font-size:40px;padding:60px 0" href="
 view("menu.html")
 x, y = wait("HOLD-LINK")
 adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
-wait("Open in New Tab")
+wait("Open in new tab")
 passed("long-press menu")
 adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
@@ -240,7 +245,7 @@ passed("bookmarks and history")
 view("tab.html")
 tap("Menu and tabs")
 wait("Close tabs drawer")
-tap("New Tab")
+tap("New tab")
 passed("tab drawer and new tab")
 
 if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
@@ -301,6 +306,17 @@ for choice, seen in (("Dark", "SCHEME-DARK"), ("Light", "SCHEME-LIGHT"), ("Dark"
 
 if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
     sys.exit("Error: app crashed")
+
+# The tab on screen keeps running while the app is away.
+page("live2.html", """<p id="o">TICKING</p><script>var n=0,h=0,t=Date.now();
+document.addEventListener('visibilitychange',function(){if(document.hidden)h++});
+setInterval(function(){n++;var s=(Date.now()-t)/1000;if(s>25)o.textContent=(h==0&&s-n<6)?'STAYED-LIVE':'WENT-IDLE-'+h+'-'+n},1000)</script>""")
+view("live2.html")
+adb("shell", "input", "keyevent", "KEYCODE_HOME")
+time.sleep(30)
+adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+wait("STAYED-LIVE")
+passed("active tab stays live in background")
 
 # Website scale: a smaller scale lays the page out wider.
 page("width.html", '<div style="font-size:40px" id="w"></div><script>setInterval(function(){w.textContent="W-"+innerWidth},500)</script>')
@@ -419,7 +435,7 @@ passed("notification tap reaches the page")
 # Home shows visited sites; remove one.
 restart()
 tap("Menu and tabs")
-tap("New Tab")
+tap("New tab")
 wait("10.0.2.2")
 x, y = wait("10.0.2.2")
 adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
@@ -435,6 +451,23 @@ passed("home site pin and remove")
 if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
     sys.exit("Error: app crashed")
 
+
+# A site asks, and is allowed, inside a profile that is not the guest one.
+other = ThreadingHTTPServer(("0.0.0.0", 8001), functools.partial(SimpleHTTPRequestHandler, directory="/tmp/site"))
+threading.Thread(target=other.serve_forever, daemon=True).start()
+restart()
+tap("Menu and tabs")
+tap("Profiles")
+tap("Add profile")
+wait("Signing in to a profile")
+adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "http://10.0.2.2:8001/note.html", "-n", PKG + "/.MainActivity")
+wait("PERM-default")
+wait("Signing in to a profile")
+tap("ASK-NOTE")
+tap("Allow")
+wait("PERM-granted")
+passed("site permission prompt works in a second profile")
+tap("Cancel")
 
 # Downloads: duplicate gets a numbered name; deleting always asks, and can keep or remove the file.
 def files():

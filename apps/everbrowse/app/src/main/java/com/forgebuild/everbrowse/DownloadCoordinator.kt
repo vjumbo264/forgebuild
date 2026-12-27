@@ -33,13 +33,14 @@ import com.forgebuild.everbrowse.core.download.DownloadTask
 import com.forgebuild.everbrowse.core.download.EngineConfig
 import com.forgebuild.everbrowse.core.download.FileNames
 import com.forgebuild.everbrowse.core.download.FileTypes
+import com.forgebuild.everbrowse.core.download.Link
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URLDecoder
 import java.util.UUID
 
 /** One connection's share of the file, all as fractions of the whole. */
-data class Part(val start: Float, val length: Float, val fill: Float)
+data class Part(val start: Float, val length: Float, val fill: Float, val link: Link = Link.IDLE)
 
 enum class DownloadStatus { PENDING, DOWNLOADING, PAUSED, COMPLETED, FAILED, CANCELLED }
 
@@ -64,6 +65,9 @@ class DownloadRecord(
     var segments by mutableStateOf<List<Float>>(emptyList())
     var waitingNetwork by mutableStateOf(false)
     var needsLink by mutableStateOf(false)
+    var retrying by mutableStateOf(false)
+    var retryReason by mutableStateOf<String?>(null)
+    var retryAt by mutableLongStateOf(0L)
     var referer: String? = null
     var parts by mutableStateOf<List<Part>>(emptyList())
     val category get() = Category.of(fileName, mimeType)
@@ -79,6 +83,7 @@ class DownloadRecord(
     fun detail(): String = buildString {
         if (needsLink) append("Link expired: tap retry to refresh it")
         else if (waitingNetwork) append("Waiting for network")
+        else if (retrying) append("Retrying: ").append(retryReason ?: "The connection closed")
         else if (status == DownloadStatus.PENDING) append("Queued")
         else if (speed > 0) {
             append(DownloadCoordinator.formatBytes(speed)).append("/s")
@@ -126,7 +131,8 @@ object DownloadCoordinator {
         if (engine != null) return
         app = context.applicationContext
         ensureChannel(app)
-        val config = EngineConfig(connections = setting("connections", 8), maxActive = setting("maxActive", 3))
+        val config = EngineConfig(connections = setting("connections", 8), maxActive = setting("maxActive", 3),
+            maxRetries = setting("retries", -1))
         val cookies = object : CookieSource {
             override fun get(profile: String?, url: String) = WebProfiles.cookies(profile)?.getCookie(url)
             override fun set(profile: String?, url: String, setCookie: String) {
@@ -140,7 +146,27 @@ object DownloadCoordinator {
         e.all().forEach { apply(it) }
         loadExtra()
         e.start()
+        watchNetwork(e)
     }
+
+    /** A switch between Wi-Fi and mobile data leaves old sockets hanging: reconnect at once. */
+    private fun watchNetwork(e: DownloadEngine) {
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                private var last: android.net.Network? = null
+                override fun onAvailable(network: android.net.Network) {
+                    if (last != null && last != network) e.networkChanged()
+                    last = network
+                }
+            })
+        }
+    }
+
+    /** Failed attempts in a row before giving up; -1 = keep trying. */
+    var retryLimit: Int
+        get() = engine?.config?.maxRetries ?: -1
+        set(value) { engine?.config?.maxRetries = value; saveSetting("retries", value) }
 
     var connections: Int
         get() = engine?.config?.connections ?: 8
@@ -189,14 +215,19 @@ object DownloadCoordinator {
         record.errorMessage = task.error
         record.waitingNetwork = task.state == DownloadState.WAITING_NETWORK
         record.needsLink = task.state == DownloadState.NEEDS_LINK
+        val wasRetrying = record.retrying
+        record.retrying = task.state == DownloadState.RETRYING
+        record.retryReason = task.retryReason
+        record.retryAt = task.retryAt
         record.parts = if (task.total <= 0) emptyList() else task.segments.filter { it.end > it.start }.map {
             Part(it.start.toFloat() / task.total, (it.end - it.start).toFloat() / task.total,
-                (it.done.toFloat() / (it.end - it.start)).coerceIn(0f, 1f))
+                (it.done.toFloat() / (it.end - it.start)).coerceIn(0f, 1f), it.link)
         }
         record.segments = task.segments.filter { it.end > it.start }.map { (it.done.toFloat() / (it.end - it.start)).coerceIn(0f, 1f) }
         record.status = when (task.state) {
             DownloadState.QUEUED -> DownloadStatus.PENDING
-            DownloadState.CONNECTING, DownloadState.DOWNLOADING, DownloadState.WAITING_NETWORK -> DownloadStatus.DOWNLOADING
+            DownloadState.CONNECTING, DownloadState.DOWNLOADING, DownloadState.WAITING_NETWORK,
+            DownloadState.RETRYING -> DownloadStatus.DOWNLOADING
             DownloadState.PAUSED -> DownloadStatus.PAUSED
             DownloadState.COMPLETED -> DownloadStatus.COMPLETED
             DownloadState.FAILED, DownloadState.NEEDS_LINK -> DownloadStatus.FAILED
@@ -205,7 +236,7 @@ object DownloadCoordinator {
         if (changed && record.status == DownloadStatus.COMPLETED) finished(record)
         if (changed && record.status == DownloadStatus.FAILED) callbacks.remove(record.id)?.invoke(false, record.errorMessage ?: "failed")
         val now = System.currentTimeMillis()
-        if (changed || now - (lastNotified[record.id] ?: 0) > 800) {
+        if (changed || wasRetrying != record.retrying || now - (lastNotified[record.id] ?: 0) > 800) {
             lastNotified[record.id] = now
             notify(record)
         }
@@ -464,7 +495,7 @@ object DownloadCoordinator {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(context, "No app available to open this file", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
-            Toast.makeText(context, "Cannot open file: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "This file could not be opened", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -523,7 +554,7 @@ object DownloadCoordinator {
                 }
                 context.startActivity(intent)
             } catch (_: Exception) {
-                Toast.makeText(context, "Downloads folder: /Downloads", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Your files are in Download/EverBrowse", Toast.LENGTH_LONG).show()
             }
         }
     }

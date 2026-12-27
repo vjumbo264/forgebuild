@@ -21,7 +21,9 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: |
+      - env:
+          LONG_TESTS: "1"
+        run: |
           set -o pipefail
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon --continue 2>&1 | tee /tmp/build.log

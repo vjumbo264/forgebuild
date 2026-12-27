@@ -22,6 +22,10 @@ class GalleryActivity : ComponentActivity() {
             }
         val records = when (screen) {
             "empty" -> emptyList()
+            "detail" -> listOf(record(1, "ubuntu-desktop-amd64.iso", DownloadStatus.DOWNLOADING, 146_800_640) {
+                    speed = 3_145_728
+                    parts = List(8) { Part(it / 8f, 1 / 8f, 0.2f + 0.06f * it, com.forgebuild.everbrowse.core.download.Link.RECEIVING) }
+                })
             "done" -> listOf(
                 record(1, "holiday-photo.jpg", DownloadStatus.COMPLETED, 524_288_000),
                 record(2, "a-very-long-report-name-for-the-annual-general-meeting.pdf", DownloadStatus.COMPLETED, 524_288_000),
@@ -29,7 +33,7 @@ class GalleryActivity : ComponentActivity() {
             else -> listOf(
                 record(1, "ubuntu-desktop-amd64.iso", DownloadStatus.DOWNLOADING, 146_800_640) {
                     speed = 3_145_728
-                    parts = List(8) { Part(it / 8f, 1 / 8f, 0.2f + 0.02f * it) }
+                    parts = List(8) { Part(it / 8f, 1 / 8f, 0.2f + 0.06f * it, com.forgebuild.everbrowse.core.download.Link.RECEIVING) }
                 },
                 record(2, "podcast-episode.mp3", DownloadStatus.PAUSED, 200_000_000) { parts = listOf(Part(0f, 1f, 0.38f)) },
                 record(3, "lecture.mp4", DownloadStatus.DOWNLOADING, 90_000_000) {
@@ -46,6 +50,9 @@ class GalleryActivity : ComponentActivity() {
                         BrowserProfile("b", "2", "work.account@example.com", "Work", "", lastUsed = now - 3 * 86_400_000L),
                         BrowserProfile("c", "3", "old@example.com", "Old account", "", needsLogin = true)),
                     "a", { 2 }, {}, {}, {}, {}, {})
+                else if (screen == "restore") RestoreDialog(android.net.Uri.EMPTY) {}
+                else if (screen == "attach") com.forgebuild.everbrowse.ui.AppDialog("Use this link for the old download?",
+                    "Old: report.pdf\nNew: report (1).pdf\nThe data is checked before anything is reused.", "Use it", {}, {}, dismiss = "Cancel")
                 else DownloadsScreen(records, {}, {})
             }
         }

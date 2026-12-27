@@ -5,7 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -62,18 +61,19 @@ fun DownloadPrompt(
     val free = freeSpace(directory)
     val named = pending.copy(suggestedName = name)
 
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text("Download file") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it; confirmOverwrite = false }, label = { Text("Name") }, maxLines = 3)
-                Text("Size: " + when { size == -2L -> "checking"; size < 0 -> "unknown"; else -> DownloadCoordinator.formatBytes(size) })
-                Text("Type: ${pending.mimeType}")
-                Text("From: ${hostOf(pending.url)}")
-                Text("Category: ${Category.of(name, pending.mimeType).folder}")
-                Text("Save to: ${directory.path.removePrefix("/storage/emulated/0/")}")
-                Text("Free space: ${DownloadCoordinator.formatBytes(free)}")
+                Text(listOf(
+                    when { size == -2L -> "Checking size"; size < 0 -> "Unknown size"; else -> DownloadCoordinator.formatBytes(size) },
+                    Category.of(name, pending.mimeType).folder, hostOf(pending.url)).filter { it.isNotBlank() }.joinToString(" • "),
+                    style = MaterialTheme.typography.bodyMedium)
+                Text("Saves to ${directory.path.removePrefix("/storage/emulated/0/")}\n${DownloadCoordinator.formatBytes(free)} free",
+                    style = MaterialTheme.typography.bodySmall, color = muted)
                 if (size > free) Text("There is not enough free space.", color = MaterialTheme.colorScheme.error)
                 if (duplicates.isNotEmpty() || onDisk) Text(
                     "You already have this download or a file with this name.", color = MaterialTheme.colorScheme.error)
@@ -81,24 +81,28 @@ fun DownloadPrompt(
             }
         },
         confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 if (duplicates.isEmpty() && !onDisk) {
-                    TextButton(enabled = size <= free, onClick = { onStart(named, false) }) { Text("Start") }
-                    TextButton(onClick = { onStart(named, true) }) { Text("Download later") }
+                    Button(enabled = size <= free, onClick = { onStart(named, false) }, modifier = wide) { Text("Start") }
+                    FilledTonalButton(onClick = { onStart(named, true) }, modifier = wide) { Text("Download later") }
                 } else {
-                    TextButton(enabled = size <= free, onClick = { onStart(named, false) }) { Text("Add with a numbered name") }
-                    duplicates.firstOrNull { it.state != com.forgebuild.everbrowse.core.download.DownloadState.COMPLETED }?.let { old ->
-                        TextButton(onClick = { onRefreshOld(old.id) }) { Text("Refresh link") }
+                    val old = Plan.updatable(duplicates).takeIf { pending.url.startsWith("http") && pending.postBody == null }
+                    if (old != null) {
+                        Button(onClick = { onRefreshOld(old.id) }, modifier = wide) { Text("Update existing download link") }
+                        FilledTonalButton(enabled = size <= free, onClick = { onStart(named, false) }, modifier = wide) { Text("Add with a numbered name") }
+                    } else {
+                        Button(enabled = size <= free, onClick = { onStart(named, false) }, modifier = wide) { Text("Add with a numbered name") }
                     }
-                    TextButton(onClick = {
+                    OutlinedButton(onClick = {
                         if (!confirmOverwrite) confirmOverwrite = true
                         else {
                             File(directory, name).delete()
                             onOverwrite(duplicates.map { it.id }, named)
                         }
-                    }) { Text("Overwrite") }
+                    }, modifier = wide) { Text("Overwrite") }
                 }
-                TextButton(onClick = onCancel) { Text("Cancel") }
+                TextButton(onClick = onCancel, modifier = wide) { Text("Cancel") }
             }
         })
 }

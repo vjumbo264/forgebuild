@@ -43,6 +43,13 @@ object Plan {
     fun duplicates(tasks: List<DownloadTask>, url: String, name: String, directory: File): List<DownloadTask> =
         tasks.filter { it.url == url || (it.fileName == name && it.directory == directory.absolutePath) }
 
+    /** The unfinished download a new link should go to: expired first, then failed, then the newest. */
+    fun updatable(duplicates: List<DownloadTask>): DownloadTask? =
+        duplicates.filter { it.state != DownloadState.COMPLETED }.maxWithOrNull(
+            compareBy<DownloadTask> {
+                when (it.state) { DownloadState.NEEDS_LINK -> 2; DownloadState.FAILED -> 1; else -> 0 }
+            }.thenBy { it.created })
+
     /** "file (2).zip": free both on disk and among unfinished downloads. */
     fun numbered(name: String, directory: File, tasks: List<DownloadTask>): String {
         val taken = tasks.filter { it.directory == directory.absolutePath }.map { it.fileName }.toSet()

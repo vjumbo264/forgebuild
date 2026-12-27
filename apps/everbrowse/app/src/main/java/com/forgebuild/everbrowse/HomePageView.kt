@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.forgebuild.engine.ui.icons.EngineIcons
 import com.forgebuild.everbrowse.app.Favicons
 import com.forgebuild.everbrowse.core.Site
+import com.forgebuild.everbrowse.ui.*
 
 @Composable
 fun HomePageView(
@@ -47,7 +49,10 @@ fun HomePageView(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            Text("EverBrowse", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(painterResource(R.drawable.splash_compass), null, Modifier.size(56.dp))
+                Text("EverBrowse", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+            }
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -64,17 +69,21 @@ fun HomePageView(
                     }
                 }
             }
-            if (sites.isEmpty()) Text("Sites you visit will appear here.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            sites.chunked(4).forEach { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEach { site ->
-                        Box(Modifier.weight(1f)) { Tile(site, onSearch, onPin, onUnpin, onMove, onRemove) }
+            if (sites.isEmpty()) EmptyState(EngineIcons.Search, "Nothing here yet", "Sites you visit will appear here.")
+            else Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = MaterialTheme.shapes.large) {
+                Column(Modifier.padding(8.dp)) {
+                    sites.chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEach { site ->
+                                Box(Modifier.weight(1f)) { Tile(site, onSearch, onPin, onUnpin, onMove, onRemove) }
+                            }
+                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            if (needsKeepAliveSetup) TextButton(onClick = onOpenKeepAlive) { Text("Finish background setup") }
+            if (needsKeepAliveSetup) FilledTonalButton(onClick = onOpenKeepAlive) { Text("Finish background setup") }
         }
     }
 }
@@ -100,6 +109,7 @@ private fun Tile(
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.size(52.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 if (icon != null) Image(icon, null, Modifier.size(28.dp))
+                else if (site.host.firstOrNull()?.isDigit() == true) Icon(EngineIcons.Language, null)
                 else Text(site.host.removePrefix("www.").take(1).uppercase(), style = MaterialTheme.typography.titleLarge)
             }
         }

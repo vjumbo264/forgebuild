@@ -15,6 +15,13 @@ import com.forgebuild.everbrowse.core.Adblock
 import com.forgebuild.everbrowse.core.hostOf
 import com.forgebuild.everbrowse.core.download.Plan
 import android.Manifest
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.forgebuild.everbrowse.ui.*
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.forgebuild.everbrowse.app.BackupManager
 import com.forgebuild.everbrowse.app.GoogleSession
 import com.forgebuild.everbrowse.app.WebProfiles
@@ -24,7 +31,6 @@ import com.forgebuild.everbrowse.core.data.SessionCheck
 import com.forgebuild.everbrowse.core.data.Workspace
 import com.forgebuild.everbrowse.core.download.FileNames
 import android.app.AlarmManager
-import android.app.AlertDialog as AndroidAlertDialog
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -51,7 +57,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.EditText
 import android.widget.Toast
 import android.app.UiModeManager
 import android.content.res.Configuration
@@ -139,6 +144,10 @@ import kotlinx.coroutines.launch
  *  - BrowserKeepAliveService (START_STICKY + PARTIAL_WAKE_LOCK + persistent notification).
  *  - Robust multi-window, Desktop Site mode, and full Google Colab / rich app compatibility.
  */
+/** A question a web page asked with alert, confirm or prompt. */
+class JsAsk(val title: String, val message: String, val input: String?, val canCancel: Boolean,
+    val ok: (String) -> Unit, val cancel: () -> Unit)
+
 class MainActivity : ComponentActivity() {
 
     private companion object { const val GUEST = "guest" }
@@ -162,8 +171,18 @@ class MainActivity : ComponentActivity() {
     /** A link captured while refreshing an old download whose name differs. */
     private var attachTo by mutableStateOf<Pair<DownloadRecord, DownloadCoordinator.PendingDownload>?>(null)
     private var startedName by mutableStateOf<String?>(null)
-    private class Ask(val origin: String, val kind: SitePerms.Kind, val answer: (Boolean) -> Unit)
-    private var asking by mutableStateOf<Ask?>(null)
+    private class Ask(val origin: String, val kind: SitePerms.Kind, val answer: (Boolean?) -> Unit)
+    private val asks = mutableStateListOf<Ask>()
+    private val access = SiteAccess(this)
+    private var captureUri: Uri? = null
+    private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = captureUri
+        captureUri = null
+        val cb = filePathCallback ?: return@registerForActivityResult
+        filePathCallback = null
+        val shot = result.data?.data ?: uri
+        cb.onReceiveValue(if (result.resultCode == RESULT_OK && shot != null) arrayOf(shot) else null)
+    }
 
     // ---- profiles ----
     private val data by lazy { (application as EverBrowseApp).data }
@@ -278,7 +297,14 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private var storageAsk by androidx.compose.runtime.mutableStateOf<DownloadCoordinator.PendingDownload?>(null)
+    private val jsAsks = androidx.compose.runtime.mutableStateListOf<JsAsk>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Fades out as soon as the first frame is ready: startup never waits for the animation.
+        installSplashScreen().setOnExitAnimationListener { splash ->
+            splash.view.animate().alpha(0f).setDuration(150).withEndAction { splash.remove() }
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         themeChoice = data.settings.theme
@@ -290,7 +316,7 @@ class MainActivity : ComponentActivity() {
         (application as EverBrowseApp).deleteDoomedProfiles()
         NetworkState.addListener(this, networkListener)
         Ads.start(this)
-        PageFeatures.ask = { origin, kind, answer -> asking = Ask(origin, kind, answer) }
+        PageFeatures.ask = { origin, kind, answer -> asks.add(Ask(origin, kind, answer)) }
         openWorkspace(data.profiles.active.takeIf { WebProfiles.supported })
         openIntent(intent)
 
@@ -455,19 +481,41 @@ class MainActivity : ComponentActivity() {
 
                         Panels()
 
-                        asking?.let { a ->
+                        asks.firstOrNull()?.let { a ->
                             fun reply(yes: Boolean) {
-                                asking = null; a.answer(yes); dataVersion++
+                                // The same question asked twice gets one answer.
+                                val same = asks.filter { it.origin == a.origin && it.kind == a.kind }
+                                asks.removeAll(same)
+                                same.forEach { it.answer(yes) }
+                                dataVersion++
                                 if (yes && a.kind == SitePerms.Kind.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33)
                                     requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
                             }
-                            androidx.compose.material3.AlertDialog(
-                                onDismissRequest = { reply(false) },
-                                title = { Text(Uri.parse(a.origin).host.orEmpty()) },
-                                text = { Text("Allow this site to use " + a.kind.name.lowercase() + "?") },
-                                confirmButton = { androidx.compose.material3.TextButton(onClick = { reply(true) }) { Text("Allow") } },
-                                dismissButton = { androidx.compose.material3.TextButton(onClick = { reply(false) }) { Text("Block") } })
+                            SitePermissionDialog(Uri.parse(a.origin).host.orEmpty(), a.kind, {
+                                // Not an answer: nothing is saved, and the site may ask again.
+                                val same = asks.filter { it.origin == a.origin && it.kind == a.kind }
+                                asks.removeAll(same)
+                                same.forEach { it.answer(null) }
+                            }, ::reply)
                         }
+
+                        access.SettingsOffer()
+
+                        storageAsk?.let { pending ->
+                            AppDialog("Allow file access",
+                                "EverBrowse needs access to all files to save downloads in your Download folder.",
+                                "Allow", {
+                                    storageAsk = null
+                                    runCatching {
+                                        manageStorageLauncher.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                                            .setData(Uri.parse("package:$packageName")))
+                                    }.onFailure {
+                                        runCatching { manageStorageLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                                            .onFailure { executeDownload(pending) }
+                                    }
+                                }, { storageAsk = null; executeDownload(pending) }, dismiss = "Continue anyway")
+                        }
+                        jsAsks.firstOrNull()?.let { a -> JsDialog(a) { jsAsks.remove(a) } }
 
                         if (showOnboarding) {
                             OnboardingDialog()
@@ -489,7 +537,7 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(name) { kotlinx.coroutines.delay(5000); startedName = null }
                             if (!showDownloadsSheet) androidx.compose.foundation.layout.Box(
                                 Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
-                                StartedBar(name, { startedName = null; showSettings = false; showDownloadsSheet = true })
+                                StartedBar(name, { startedName = null; showSettings = false; showDownloadsSheet = true }, Modifier.padding(bottom = 80.dp))
                             }
                         }
                         promptFor?.let { pending ->
@@ -510,12 +558,9 @@ class MainActivity : ComponentActivity() {
                                 onCancel = { promptFor = null })
                         }
                         attachTo?.let { (old, pending) ->
-                            androidx.compose.material3.AlertDialog(
-                                onDismissRequest = { attachTo = null },
-                                title = { Text("Use this link for the old download?") },
-                                text = { Text("Old: ${old.fileName}\nNew: ${pending.suggestedName}\nThe data is checked before anything is reused.") },
-                                confirmButton = { androidx.compose.material3.TextButton(onClick = { attachTo = null; attach(old.id, pending) }) { Text("Use it") } },
-                                dismissButton = { androidx.compose.material3.TextButton(onClick = { attachTo = null }) { Text("Cancel") } })
+                            AppDialog("Use this link for the old download?",
+                                "Old: ${old.fileName}\nNew: ${pending.suggestedName}\nThe data is checked before anything is reused.",
+                                "Use it", { attachTo = null; attach(old.id, pending) }, { attachTo = null }, dismiss = "Cancel")
                         }
 
                         contextMenuTarget?.let { target ->
@@ -601,10 +646,36 @@ class MainActivity : ComponentActivity() {
         persist()
     }
 
+    private fun chooseFile(params: WebChromeClient.FileChooserParams): Boolean {
+        val intent = params.createIntent()
+        if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        return runCatching { fileChooserLauncher.launch(intent) }.onFailure {
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
+        }.isSuccess
+    }
+
+    /** A page's "take a photo / record a video" input. */
+    private fun capture(types: String) {
+        val video = types.contains("video")
+        val file = java.io.File(java.io.File(cacheDir, "capture").apply { mkdirs() },
+            "capture-${System.currentTimeMillis()}" + if (video) ".mp4" else ".jpg")
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        captureUri = uri
+        val intent = Intent(if (video) android.provider.MediaStore.ACTION_VIDEO_CAPTURE else android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+            .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = android.content.ClipData.newRawUri("capture", uri)
+        runCatching { captureLauncher.launch(intent) }.onFailure {
+            filePathCallback?.onReceiveValue(null)
+            filePathCallback = null
+        }
+    }
+
     private fun sitePermission(origin: String, kind: SitePerms.Kind, done: (Boolean) -> Unit) {
         val known = data.permissions.get(origin, kind)
         if (known != null) done(known)
-        else asking = Ask(origin, kind) { data.permissions.set(origin, kind, it); done(it) }
+        else asks.add(Ask(origin, kind) { if (it != null) data.permissions.set(origin, kind, it); done(it == true) })
     }
 
     private val guardedWorkers = HashSet<String>()
@@ -710,6 +781,7 @@ class MainActivity : ComponentActivity() {
                 tab.isHomePage = isHome
                 tab.currentUrl = url
                 tab.isLoading = true
+                tab.loadError = null
                 tab.progress = 10
                 super.onPageStarted(view, url, favicon)
                 tab.allowDarkening(data.settings.darkenAllowed(Uri.parse(url).host.orEmpty()))
@@ -742,6 +814,13 @@ class MainActivity : ComponentActivity() {
                 if (request?.isForMainFrame == true) {
                     tab.isLoading = false
                     tab.progress = 100
+                    tab.loadError = when (error?.errorCode) {
+                        WebViewClient.ERROR_HOST_LOOKUP -> "The address could not be found. Check the spelling."
+                        WebViewClient.ERROR_CONNECT -> "The site did not answer."
+                        WebViewClient.ERROR_TIMEOUT -> "The site took too long to answer."
+                        WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> "A secure connection could not be made."
+                        else -> "Check your connection and try again."
+                    }
                 }
             }
         }
@@ -768,16 +847,28 @@ class MainActivity : ComponentActivity() {
 
             override fun onPermissionRequest(request: PermissionRequest) {
                 val origin = originOf(request.origin.toString())
-                val kinds = request.resources.mapNotNull {
+                val granted = ArrayList<String>()
+                // Protected media is what paid video players need; it exposes no sensor.
+                if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID in request.resources)
+                    granted.add(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)
+                val wanted = request.resources.mapNotNull {
                     when (it) {
-                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> SitePerms.Kind.CAMERA
-                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> SitePerms.Kind.MICROPHONE
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> it to SitePerms.Kind.CAMERA
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> it to SitePerms.Kind.MICROPHONE
                         else -> null
                     }
                 }
                 fun next(i: Int) {
-                    if (i == kinds.size) { request.grant(request.resources); return }
-                    sitePermission(origin, kinds[i]) { if (it) next(i + 1) else request.deny() }
+                    if (i == wanted.size) {
+                        // The page may have withdrawn the request while we were asking.
+                        runCatching { if (granted.isEmpty()) request.deny() else request.grant(granted.toTypedArray()) }
+                        return
+                    }
+                    val (resource, kind) = wanted[i]
+                    sitePermission(origin, kind) { yes ->
+                        if (!yes) next(i + 1)
+                        else access.need(kind) { ok -> if (ok) granted.add(resource); next(i + 1) }
+                    }
                 }
                 next(0)
             }
@@ -786,7 +877,10 @@ class MainActivity : ComponentActivity() {
                 origin: String?,
                 callback: GeolocationPermissions.Callback?
             ) {
-                sitePermission(originOf(origin.orEmpty()), SitePerms.Kind.LOCATION) { callback?.invoke(origin, it, false) }
+                sitePermission(originOf(origin.orEmpty()), SitePerms.Kind.LOCATION) { yes ->
+                    if (!yes) callback?.invoke(origin, false, false)
+                    else access.need(SitePerms.Kind.LOCATION) { callback?.invoke(origin, it, false) }
+                }
             }
 
             override fun onReceivedIcon(view: WebView, icon: Bitmap) {
@@ -799,23 +893,14 @@ class MainActivity : ComponentActivity() {
 
             // JavaScript confirmation/alert dialogs (vital for web app confirmations and runtime prompts)
             override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                AndroidAlertDialog.Builder(this@MainActivity)
-                    .setTitle(view?.title?.takeIf { it.isNotBlank() } ?: "Notice")
-                    .setMessage(message ?: "")
-                    .setPositiveButton(android.R.string.ok) { _, _ -> result?.confirm() }
-                    .setOnCancelListener { result?.confirm() }
-                    .show()
+                jsAsks.add(JsAsk(view?.title.orEmpty().ifBlank { "Notice" }, message.orEmpty(), null, false,
+                    { result?.confirm() }, { result?.confirm() }))
                 return true
             }
 
             override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                AndroidAlertDialog.Builder(this@MainActivity)
-                    .setTitle(view?.title?.takeIf { it.isNotBlank() } ?: "Confirmation")
-                    .setMessage(message ?: "")
-                    .setPositiveButton(android.R.string.ok) { _, _ -> result?.confirm() }
-                    .setNegativeButton(android.R.string.cancel) { _, _ -> result?.cancel() }
-                    .setOnCancelListener { result?.cancel() }
-                    .show()
+                jsAsks.add(JsAsk(view?.title.orEmpty().ifBlank { "Confirm" }, message.orEmpty(), null, true,
+                    { result?.confirm() }, { result?.cancel() }))
                 return true
             }
 
@@ -826,17 +911,8 @@ class MainActivity : ComponentActivity() {
                 defaultValue: String?,
                 result: JsPromptResult?
             ): Boolean {
-                val input = EditText(this@MainActivity).apply {
-                    setText(defaultValue ?: "")
-                }
-                AndroidAlertDialog.Builder(this@MainActivity)
-                    .setTitle(view?.title?.takeIf { it.isNotBlank() } ?: "Input")
-                    .setMessage(message ?: "")
-                    .setView(input)
-                    .setPositiveButton(android.R.string.ok) { _, _ -> result?.confirm(input.text.toString()) }
-                    .setNegativeButton(android.R.string.cancel) { _, _ -> result?.cancel() }
-                    .setOnCancelListener { result?.cancel() }
-                    .show()
+                jsAsks.add(JsAsk(view?.title.orEmpty().ifBlank { "Input" }, message.orEmpty(), defaultValue.orEmpty(), true,
+                    { result?.confirm(it) }, { result?.cancel() }))
                 return true
             }
 
@@ -882,14 +958,12 @@ class MainActivity : ComponentActivity() {
             ): Boolean {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
-                val intent = fileChooserParams.createIntent()
-                return try {
-                    fileChooserLauncher.launch(intent)
-                    true
-                } catch (e: Exception) {
-                    this@MainActivity.filePathCallback = null
-                    false
+                val types = fileChooserParams.acceptTypes.joinToString(",")
+                if (fileChooserParams.isCaptureEnabled) {
+                    access.need(SitePerms.Kind.CAMERA) { ok -> if (ok) capture(types) else chooseFile(fileChooserParams) }
+                    return true
                 }
+                return chooseFile(fileChooserParams)
             }
         }
 
@@ -908,7 +982,7 @@ class MainActivity : ComponentActivity() {
                     }
                     runOnUiThread {
                         saved.onSuccess { DownloadCoordinator.addFinished(it, mime); startedName = it.name }
-                            .onFailure { Toast.makeText(this, "Download failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                            .onFailure { Toast.makeText(this, "Download failed. Check free space and try again.", Toast.LENGTH_LONG).show() }
                     }
                 }
             }
@@ -981,6 +1055,7 @@ class MainActivity : ComponentActivity() {
                 triggerDownload(pending)
             }
         }
+        tab.start()
     }
 
     private fun triggerDownload(pending: DownloadCoordinator.PendingDownload) {
@@ -997,28 +1072,7 @@ class MainActivity : ComponentActivity() {
         // On Android 11+ (API 30+), request All Files Access (actual storage permission)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (!Environment.isExternalStorageManager()) {
-                AndroidAlertDialog.Builder(this)
-                    .setTitle("Storage Permission Required")
-                    .setMessage("EverBrowse needs Storage Permission (All Files Access) to download and save files directly to your device storage.")
-                    .setPositiveButton("Grant Permission") { _, _ ->
-                        try {
-                            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                                data = Uri.parse("package:$packageName")
-                            }
-                            manageStorageLauncher.launch(intent)
-                        } catch (_: Exception) {
-                            try {
-                                val intent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                                manageStorageLauncher.launch(intent)
-                            } catch (_: Exception) {
-                                executeDownload(pending)
-                            }
-                        }
-                    }
-                    .setNegativeButton("Continue Anyway") { _, _ ->
-                        executeDownload(pending)
-                    }
-                    .show()
+                storageAsk = pending
                 return
             }
         } else {
@@ -1064,7 +1118,7 @@ class MainActivity : ComponentActivity() {
     private fun startNow(pending: DownloadCoordinator.PendingDownload, later: Boolean) {
         startedName = pending.suggestedName
         DownloadCoordinator.startDownload(this, pending, { ok, result ->
-            if (!ok) Toast.makeText(this@MainActivity, "Download failed: $result", Toast.LENGTH_LONG).show()
+            if (!ok) Toast.makeText(this@MainActivity, "The download could not start. Try again.", Toast.LENGTH_LONG).show()
         }, later)
     }
 
@@ -1275,6 +1329,17 @@ class MainActivity : ComponentActivity() {
         openNote(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        (tabs + parked.values.flatMap { it.first }).forEach { it.webView.keepLive = false }
+    }
+
+    // Set on pause, not on stop: the window can go invisible before onStop runs.
+    override fun onPause() {
+        tabs.getOrNull(activeTabIndex)?.takeIf { !it.isHomePage }?.webView?.keepLive = true
+        super.onPause()
+    }
+
     override fun onStop() {
         persistNow()
         data.profiles.activate(data.profiles.active)
@@ -1341,10 +1406,9 @@ class MainActivity : ComponentActivity() {
                 .statusBarsPadding()
         ) {
             dataVersion
-            ProfileBar(
+            ProfileNotice(
                 profile = data.profiles.get(workspace),
                 signingIn = loginId != null,
-                onClick = { panel = Panel.PROFILES },
                 onSignIn = { data.profiles.get(workspace)?.let { startLogin(it) } },
                 onCancel = { cancelLogin() })
 
@@ -1358,52 +1422,11 @@ class MainActivity : ComponentActivity() {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(58.dp)
-                            .padding(horizontal = s.xs, vertical = s.xxs),
+                            .height(52.dp)
+                            .padding(horizontal = s.xs, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(s.xxs)
                     ) {
-                        // 1. Hamburger Menu & Tabs Button with Tab Count Badge
-                        BadgedBox(
-                            badge = {
-                                if (tabs.size > 1) {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    ) {
-                                        Text(
-                                            text = "${tabs.size}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        ) {
-                            IconButton(onClick = onOpenDrawer) {
-                                Icon(
-                                    imageVector = EngineIcons.Menu,
-                                    contentDescription = "Menu and tabs",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-
-                        // 2. Home Button
-                        IconButton(
-                            onClick = {
-                                tab?.load(AddressResolver.HOME_URL)
-                                addressText = ""
-                            }
-                        ) {
-                            Icon(
-                                imageVector = EngineIcons.Home,
-                                contentDescription = "Home page",
-                                tint = if (tab?.isHomePage == true) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
                         // 3. Compact Search & URL Input Bar: Floating pill with leading site/security badge
                         Surface(
                             shape = CircleShape,
@@ -1411,38 +1434,28 @@ class MainActivity : ComponentActivity() {
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
+                                .height(48.dp)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = 12.dp),
+                                    .padding(start = 4.dp, end = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Leading Site / Security Icon
-                                val isSecure = tab?.currentUrl?.startsWith("https://") == true
-                                val leadingIcon = when {
-                                    tab?.isHomePage == true -> EngineIcons.Search
-                                    isSecure -> EngineIcons.Security
-                                    else -> EngineIcons.Language
+                                val profile = data.profiles.get(workspace)
+                                val session = profile?.let { "${it.name} • ${it.email}" } ?: if (workspace == null) "Guest" else "New profile"
+                                IconButton(onClick = { panel = Panel.PROFILES }) {
+                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer,
+                                        modifier = Modifier.size(32.dp).semantics { contentDescription = "Switch profile" }) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text((profile?.name ?: session).take(1).uppercase(), style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
                                 }
-                                val leadingTint = when {
-                                    tab?.isHomePage == true -> MaterialTheme.colorScheme.primary
-                                    isSecure -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-
-                                Icon(
-                                    imageVector = leadingIcon,
-                                    contentDescription = null,
-                                    tint = leadingTint,
-                                    modifier = Modifier.size(18.dp)
-                                )
-
-                                Spacer(Modifier.width(8.dp))
-
+                                Spacer(Modifier.width(4.dp))
+                                Column(Modifier.weight(1f)) {
                                 Box(
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.fillMaxWidth(),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     if (if (editing) draft.text.isEmpty() else addressText.isEmpty()) {
@@ -1499,10 +1512,22 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (!editing && tab?.isHomePage == false && tab.currentUrl.startsWith("https://")) {
+                                            Icon(EngineIcons.Security, "Secure connection", Modifier.size(12.dp),
+                                                tint = MaterialTheme.colorScheme.primary)
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+                                        Text(session, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    }
+                                }
+
                                 if (isLoading) {
                                     IconButton(
                                         onClick = { tab?.stopLoading() },
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = EngineIcons.Close,
@@ -1514,7 +1539,7 @@ class MainActivity : ComponentActivity() {
                                 } else if (editing && draft.text.isNotEmpty()) {
                                     IconButton(
                                         onClick = { draft = TextFieldValue("") },
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = EngineIcons.Close,
@@ -1541,17 +1566,6 @@ class MainActivity : ComponentActivity() {
                             Icon(
                                 imageVector = EngineIcons.Refresh,
                                 contentDescription = "Refresh page",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        // 6. New Tab Quick Button
-                        IconButton(
-                            onClick = { newTab(AddressResolver.HOME_URL) }
-                        ) {
-                            Icon(
-                                imageVector = EngineIcons.Add,
-                                contentDescription = "New tab",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -1607,6 +1621,15 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    val failure = tab.loadError
+                    if (failure != null && !tab.isHomePage) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) {
+                            EmptyState(EngineIcons.Language, "Can’t open this page", failure)
+                            Button(onClick = { tab.loadError = null; tab.reload(bypassCache = false) },
+                                modifier = Modifier.heightIn(min = 48.dp)) { Text("Try again") }
+                        }
+                    }
+
                     if (tab.isHomePage) {
                         HomePageView(
                             sites = remember(dataVersion, tab.isHomePage) { data.sites.top(data.history.all(), System.currentTimeMillis()) },
@@ -1628,6 +1651,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+
+            if (!editing) BrowserBottomBar(
+                tabCount = tabs.size,
+                atHome = tab?.isHomePage == true,
+                downloading = DownloadCoordinator.activeCount,
+                onHome = { tab?.load(AddressResolver.HOME_URL); addressText = "" },
+                onNewTab = { newTab(AddressResolver.HOME_URL) },
+                onDownloads = { showDownloadsSheet = true },
+                onMenu = onOpenDrawer)
         }
     }
 
@@ -1663,131 +1695,33 @@ class MainActivity : ComponentActivity() {
         val adminComponent = ComponentName(this, AdminReceiver::class.java)
         val adminActive = dpm.isAdminActive(adminComponent)
 
-        AlertDialog(
-            onDismissRequest = { showOnboarding = false },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        EngineIcons.Security,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Background Keep-Alive", style = MaterialTheme.typography.titleLarge)
+        ScreenScaffold("Stay open in background", { showOnboarding = false }) {
+            Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Allow these so Android keeps your tabs loaded and downloads running.",
+                    Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Group {
+                    PermissionRow("Unrestricted battery use", "Keeps the browser and downloads alive", batteryExempt) { requestIgnoreBatteryOpt() }
+                    PermissionRow("Exact alarms", "Lets a timer restart the browser", exactAlarmAllowed) { requestExactAlarm() }
+                    PermissionRow("Notifications", "Shows download progress", notifGranted) {
+                        PermissionWiring.request(this@MainActivity, EnginePermission.NOTIFICATIONS)
+                    }
+                    PermissionRow("Device admin (optional)", "Makes the app harder to close", adminActive) {
+                        PermissionWiring.requestDeviceAdmin(this@MainActivity, AdminReceiver::class.java,
+                            "Lets EverBrowse resist being killed so your tabs stay loaded.")
+                    }
                 }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(SpacingTokens.Spacing.sm)) {
-                    Text(
-                        "Grant these permissions so EverBrowse stays resident and never refreshes your open tabs in the background.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-
-                    // Battery Optimization
-                    PermissionRow(
-                        title = "Ignore Battery Optimization",
-                        subtitle = "Lets browser process stay alive in background",
-                        isGranted = batteryExempt,
-                        onClick = { requestIgnoreBatteryOpt() }
-                    )
-
-                    // Exact Alarms
-                    PermissionRow(
-                        title = "Exact Alarms",
-                        subtitle = "Timed watchdog keep-alive",
-                        isGranted = exactAlarmAllowed,
-                        onClick = { requestExactAlarm() }
-                    )
-
-                    // Notifications
-                    PermissionRow(
-                        title = "Notifications",
-                        subtitle = "Ongoing service notification",
-                        isGranted = notifGranted,
-                        onClick = {
-                            PermissionWiring.request(this@MainActivity, EnginePermission.NOTIFICATIONS)
-                        }
-                    )
-
-                    // Device Admin (Correctly checks isAdminActive)
-                    PermissionRow(
-                        title = "Device Admin",
-                        subtitle = if (adminActive) "Device admin active" else "Optional process persistence",
-                        isGranted = adminActive,
-                        onClick = {
-                            if (!adminActive) {
-                                PermissionWiring.requestDeviceAdmin(
-                                    this@MainActivity, AdminReceiver::class.java,
-                                    "Lets EverBrowse resist being killed so your tabs stay loaded."
-                                )
-                            }
-                        }
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = { showOnboarding = false }) {
-                    Text("Done")
-                }
+                Button(onClick = { showOnboarding = false },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) { Text("Done") }
             }
-        )
+        }
     }
 
     @Composable
-    private fun PermissionRow(
-        title: String,
-        subtitle: String,
-        isGranted: Boolean,
-        onClick: () -> Unit
-    ) {
-        val s = SpacingTokens.Spacing
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(s.xs),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                if (isGranted) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.padding(s.xxs)
-                    ) {
-                        Text(
-                            text = "Granted",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = s.xs, vertical = s.xxs)
-                        )
-                    }
-                } else {
-                    FilledTonalButton(
-                        onClick = onClick,
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text("Grant", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
+    private fun PermissionRow(title: String, subtitle: String, isGranted: Boolean, onClick: () -> Unit) {
+        Item(title, subtitle) {
+            if (isGranted) Text("Allowed", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            else FilledTonalButton(onClick = onClick) { Text("Allow") }
         }
     }
 
@@ -1832,4 +1766,22 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Already exempted from battery optimization", Toast.LENGTH_SHORT).show()
         }
     }
+}
+
+@Composable
+private fun JsDialog(ask: JsAsk, onDone: () -> Unit) {
+    var text by remember(ask) { mutableStateOf(ask.input.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = { ask.cancel(); onDone() },
+        title = { Text(ask.title, maxLines = 2) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(ask.message)
+                if (ask.input != null) androidx.compose.material3.OutlinedTextField(text, { text = it }, maxLines = 4)
+            }
+        },
+        confirmButton = { Button(onClick = { ask.ok(text); onDone() }) { Text("OK") } },
+        dismissButton = if (ask.canCancel) ({
+            androidx.compose.material3.TextButton(onClick = { ask.cancel(); onDone() }) { Text("Cancel") }
+        }) else null)
 }

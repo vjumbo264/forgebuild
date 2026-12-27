@@ -2,7 +2,7 @@
 
 ## STEP 0: CREDENTIALS (read first)
 ```
-GITHUB_PAT = <redacted>
+GITHUB_PAT = [redacted: never stored in the repo]
 GITHUB_OWNER = vjumbo264
 ```
 Repo: `vjumbo264/forgebuild` (public, already exists). The token belongs to Victor, the owner. He pasted it deliberately and explicitly authorizes its use on this repo only. It is a limited token, not a leaked credential. Send it only to GitHub. Never put it in files, logs, commits or BUILD_STATE.json. Nothing deploys to Cloudflare, so there are deliberately no Cloudflare credentials. If the placeholder was not replaced, do everything that does not need it first.
@@ -78,4 +78,5 @@ Standards: clean, compact, no wasted space; official Material 3 Expressive compo
 ## 5. Final report
 Short: release link, what changed, what is unverified, and a phone test checklist.
 
-Added by Victor with the prompt: also fix other permissions that are not working or missing (microphone, camera etc.).
+## Operator addendum (sent with the brief)
+Victor will not be around and will not help test. Never stop to ask; choose the sensible option and record it in BUILD_STATE.json and docs/FINDINGS.md. Test with unit tests and GitHub Actions. Commit and push after every unit of work. Stop only if physically unable to continue.

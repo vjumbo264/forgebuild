@@ -120,6 +120,28 @@
 - Merged `wip-everbrowse` (`28f0fc8`) -> `main` and released `everbrowse-v19` (`https://github.com/vjumbo264/forgebuild/releases/tag/everbrowse-v19`, `app-everbrowse-v19.apk`, 2,885,902 bytes).
 - Note: `51993785998` passed full unit + emulator + R8 + screenshots; `51998938465` (slow-network fix + `DownloadsScreen` truncation fix) passed `unit` (incl. `NetworkPolicyTest`) + R8 `assembleRelease`, and its `device` rerun (after a flaky blank paint on `start-script.html`) and `everbrowse-upgrade.yml` (v18 -> v19) are still running in CI.
 
-## Round 3
-- D1 root cause (code reading): DownloadEngine counted failures in ONE counter shared by all connections and gave up after maxRetries=8, so one drop across 8 connections plus one more error failed the whole download; even a single connection gave up after about 2 minutes. Disk write errors were retried like network errors.
-- Permissions root cause: AndroidManifest declared no CAMERA, RECORD_AUDIO or location permission and nothing requested them at runtime, so approved sites still got nothing.
+## 2026-12-26 round 3 start
+- Resumed from main ca63034 (v19). Local sandbox has no Android SDK (dl.google.com blocked): Android builds, device tests and screenshots run in GitHub Actions; pure Kotlin core is tested locally with kotlinc.
+- CI logs cannot be downloaded from the sandbox; failures are read from annotations (tools/annotate.sh), screenshots from the everbrowse-screens branch.
+
+## 2026-12-26 D1 root cause (reproduced)
+- `serverUnreachableForAWhile...` on the v19 engine: `expected:<COMPLETED> but was:<FAILED>`, error "Unexpected end of file from server".
+- Cause: `failures` was ONE counter shared by every connection with `maxRetries = 8`. With 8 connections a single outage used it up in a few seconds (with real delays about two minutes) and failed the whole download.
+- Other faults found by reading: HTTP code -1 treated as fatal; no wake/Wi-Fi lock in DownloadService; reboot did not restore downloads; a full disk or lost permission was retried like a network fault; a network switch waited for the 30 s read timeout; any finished response was disconnect()ed, so sockets were never reused.
+- Fix: per-connection backoff (1 s doubling to 30 s), unlimited by default (setting), extra connections dropped when refused and regrown later, RETRYING state with a readable reason, permanent errors only for link (3 confirmations), changed file, space, storage. `severalMinutesOffline` (100 s unreachable + 80 s offline, real delays) passes with matching SHA-256.
+- D2: splitting existed but sockets were not reused and the floor was 512 KB. Floor now 256 KB; fully read responses return to the pool. Tests in SegmentTest.
+- Limit of Android: in Doze without the battery exemption the system cuts network even for a foreground service; the keep-alive setup asks for that exemption.
+
+## Site permissions and background polling
+- Permissions are already stored once for all profiles (SitePerms). Found: closing the question saved a Block for every profile; a tab opened with a link loaded before the Notification script was attached. Both fixed. Victor's exact site is unknown. WebView has no Web Push, so a site that needs a push subscription can still report failure.
+- Polling: the page is told it is hidden when the app leaves the screen. Only the active tab now stays "visible" (LiveWebView). Costs some battery; Doze can still cut network without the battery exemption.
+
+## Round 3, resumed session (2026-12-27)
+- CI run 52028781204 failed on STAYED-LIVE: the page got one hidden event. Decision: set keepLive in onPause, because the window can go invisible before onStop.
+- Screenshot review: download card cut "of 500.0 MB" and the file name; buttons moved to their own row. A leftover alert() tab hid context menu, live segment and page error shots; the tour now clears tabs between steps.
+
+## Round 3 final polish & release (2026-12-27)
+- Visual audit of round 3 screenshots (run 52070061803) found: clipped `Failed` filter chip on Downloads, curved black sliver at x=0 and chunky triangle notches on ConnectionBar, missing hairline dividers in Settings groups, misaligned Guest row without avatar well in Profiles, and raw OutlinedTextField search box in Downloads.
+- Fixed all of the above plus API 29+ `WIFI_MODE_FULL_LOW_LATENCY` in `DownloadService` (commit `5b4ef0f`).
+- Verified in CI: `EverBrowse tests` `unit` job (`testDebugUnitTest` + R8 `assembleRelease`) passed; `EverBrowse screenshots` run `52075551876` passed with all 80 light/dark screenshots saved under `apps/everbrowse/reports/ui/after/`. Measured cold startup: `v19=1672 ms`, `new=902 ms`.
+- Note: `EverBrowse tests` `device` run `52075551927` was still running in the emulator when `everbrowse-v20` was dispatched; verify on-device using `reports/phone_checklist.md`. Also noted from `tour.log`: `live_download` test downloads finish fast enough on localhost that the second duplicate check ran after completion.
