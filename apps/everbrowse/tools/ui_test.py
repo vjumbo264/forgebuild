@@ -302,6 +302,17 @@ for choice, seen in (("Dark", "SCHEME-DARK"), ("Light", "SCHEME-LIGHT"), ("Dark"
 if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
     sys.exit("Error: app crashed")
 
+# The tab on screen keeps running while the app is away.
+page("live2.html", """<p id="o">TICKING</p><script>var n=0,h=0,t=Date.now();
+document.addEventListener('visibilitychange',function(){if(document.hidden)h++});
+setInterval(function(){n++;var s=(Date.now()-t)/1000;if(s>25)o.textContent=(h==0&&s-n<6)?'STAYED-LIVE':'WENT-IDLE-'+h+'-'+n},1000)</script>""")
+view("live2.html")
+adb("shell", "input", "keyevent", "KEYCODE_HOME")
+time.sleep(30)
+adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+wait("STAYED-LIVE")
+passed("active tab stays live in background")
+
 # Website scale: a smaller scale lays the page out wider.
 page("width.html", '<div style="font-size:40px" id="w"></div><script>setInterval(function(){w.textContent="W-"+innerWidth},500)</script>')
 def settings_json(text):

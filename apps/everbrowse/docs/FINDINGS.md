@@ -131,3 +131,7 @@
 - Fix: per-connection backoff (1 s doubling to 30 s), unlimited by default (setting), extra connections dropped when refused and regrown later, RETRYING state with a readable reason, permanent errors only for link (3 confirmations), changed file, space, storage. `severalMinutesOffline` (100 s unreachable + 80 s offline, real delays) passes with matching SHA-256.
 - D2: splitting existed but sockets were not reused and the floor was 512 KB. Floor now 256 KB; fully read responses return to the pool. Tests in SegmentTest.
 - Limit of Android: in Doze without the battery exemption the system cuts network even for a foreground service; the keep-alive setup asks for that exemption.
+
+## Site permissions and background polling
+- Permissions are already stored once for all profiles (SitePerms). Found: closing the question saved a Block for every profile; a tab opened with a link loaded before the Notification script was attached. Both fixed. Victor's exact site is unknown. WebView has no Web Push, so a site that needs a push subscription can still report failure.
+- Polling: the page is told it is hidden when the app leaves the screen. Only the active tab now stays "visible" (LiveWebView). Costs some battery; Doze can still cut network without the battery exemption.

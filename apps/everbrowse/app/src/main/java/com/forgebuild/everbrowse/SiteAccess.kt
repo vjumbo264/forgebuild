@@ -73,7 +73,7 @@ class SiteAccess(private val activity: ComponentActivity) {
 }
 
 @Composable
-fun SitePermissionDialog(host: String, kind: SitePerms.Kind, reply: (Boolean) -> Unit) {
+fun SitePermissionDialog(host: String, kind: SitePerms.Kind, onDismiss: () -> Unit, reply: (Boolean) -> Unit) {
     val what = when (kind) {
         SitePerms.Kind.CAMERA -> "use your camera"
         SitePerms.Kind.MICROPHONE -> "use your microphone"
@@ -81,7 +81,7 @@ fun SitePermissionDialog(host: String, kind: SitePerms.Kind, reply: (Boolean) ->
         SitePerms.Kind.NOTIFICATIONS -> "send you notifications"
     }
     AlertDialog(
-        onDismissRequest = { reply(false) },
+        onDismissRequest = onDismiss,
         title = { Text("Allow $host to $what?") },
         text = { Text("You can change this later in Settings, under Site permissions.") },
         confirmButton = { Button(onClick = { reply(true) }) { Text("Allow") } },

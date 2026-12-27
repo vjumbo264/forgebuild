@@ -30,7 +30,7 @@ object PageFeatures {
 
     val notes = HashMap<String, Note>()
     /** Set by the activity: shows the Allow or Block question. */
-    var ask: ((origin: String, kind: SitePerms.Kind, answer: (Boolean) -> Unit) -> Unit)? = null
+    var ask: ((origin: String, kind: SitePerms.Kind, answer: (Boolean?) -> Unit) -> Unit)? = null
 
     private const val HIDE_SCRIPT = """
         (function () {
@@ -128,8 +128,9 @@ object PageFeatures {
                     !allowed -> answer("denied")
                     granted != null -> answer(if (granted) "granted" else "denied")
                     else -> ask?.invoke(origin, SitePerms.Kind.NOTIFICATIONS) { yes ->
-                        data.permissions.set(origin, SitePerms.Kind.NOTIFICATIONS, yes)
-                        answer(if (yes) "granted" else "denied")
+                        // null: the question was closed, so nothing is remembered.
+                        if (yes != null) data.permissions.set(origin, SitePerms.Kind.NOTIFICATIONS, yes)
+                        answer(when (yes) { true -> "granted"; false -> "denied"; null -> "default" })
                     } ?: answer("default")
                 }
                 "show" -> if (allowed && granted == true) {

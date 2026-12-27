@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
     /** A link captured while refreshing an old download whose name differs. */
     private var attachTo by mutableStateOf<Pair<DownloadRecord, DownloadCoordinator.PendingDownload>?>(null)
     private var startedName by mutableStateOf<String?>(null)
-    private class Ask(val origin: String, val kind: SitePerms.Kind, val answer: (Boolean) -> Unit)
+    private class Ask(val origin: String, val kind: SitePerms.Kind, val answer: (Boolean?) -> Unit)
     private val asks = mutableStateListOf<Ask>()
     private val access = SiteAccess(this)
     private var captureUri: Uri? = null
@@ -491,7 +491,12 @@ class MainActivity : ComponentActivity() {
                                 if (yes && a.kind == SitePerms.Kind.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33)
                                     requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
                             }
-                            SitePermissionDialog(Uri.parse(a.origin).host.orEmpty(), a.kind, ::reply)
+                            SitePermissionDialog(Uri.parse(a.origin).host.orEmpty(), a.kind, {
+                                // Not an answer: nothing is saved, and the site may ask again.
+                                val same = asks.filter { it.origin == a.origin && it.kind == a.kind }
+                                asks.removeAll(same)
+                                same.forEach { it.answer(null) }
+                            }, ::reply)
                         }
 
                         storageAsk?.let { pending ->
@@ -668,7 +673,7 @@ class MainActivity : ComponentActivity() {
     private fun sitePermission(origin: String, kind: SitePerms.Kind, done: (Boolean) -> Unit) {
         val known = data.permissions.get(origin, kind)
         if (known != null) done(known)
-        else asks.add(Ask(origin, kind) { data.permissions.set(origin, kind, it); done(it) })
+        else asks.add(Ask(origin, kind) { if (it != null) data.permissions.set(origin, kind, it); done(it == true) })
     }
 
     private val guardedWorkers = HashSet<String>()
@@ -1048,6 +1053,7 @@ class MainActivity : ComponentActivity() {
                 triggerDownload(pending)
             }
         }
+        tab.start()
     }
 
     private fun triggerDownload(pending: DownloadCoordinator.PendingDownload) {
@@ -1321,7 +1327,13 @@ class MainActivity : ComponentActivity() {
         openNote(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        (tabs + parked.values.flatMap { it.first }).forEach { it.webView.keepLive = false }
+    }
+
     override fun onStop() {
+        tabs.getOrNull(activeTabIndex)?.takeIf { !it.isHomePage }?.webView?.keepLive = true
         persistNow()
         data.profiles.activate(data.profiles.active)
         WebProfiles.flush()
