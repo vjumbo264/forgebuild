@@ -139,3 +139,9 @@
 ## Round 3, resumed session (2026-12-27)
 - CI run 52028781204 failed on STAYED-LIVE: the page got one hidden event. Decision: set keepLive in onPause, because the window can go invisible before onStop.
 - Screenshot review: download card cut "of 500.0 MB" and the file name; buttons moved to their own row. A leftover alert() tab hid context menu, live segment and page error shots; the tour now clears tabs between steps.
+
+## Round 3 final polish & release (2026-12-27)
+- Visual audit of round 3 screenshots (run 52070061803) found: clipped `Failed` filter chip on Downloads, curved black sliver at x=0 and chunky triangle notches on ConnectionBar, missing hairline dividers in Settings groups, misaligned Guest row without avatar well in Profiles, and raw OutlinedTextField search box in Downloads.
+- Fixed all of the above plus API 29+ `WIFI_MODE_FULL_LOW_LATENCY` in `DownloadService` (commit `5b4ef0f`).
+- Verified in CI: `EverBrowse tests` `unit` job (`testDebugUnitTest` + R8 `assembleRelease`) passed; `EverBrowse screenshots` run `52075551876` passed with all 80 light/dark screenshots saved under `apps/everbrowse/reports/ui/after/`. Measured cold startup: `v19=1672 ms`, `new=902 ms`.
+- Note: `EverBrowse tests` `device` run `52075551927` was still running in the emulator when `everbrowse-v20` was dispatched; verify on-device using `reports/phone_checklist.md`. Also noted from `tour.log`: `live_download` test downloads finish fast enough on localhost that the second duplicate check ran after completion.
