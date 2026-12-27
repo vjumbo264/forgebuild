@@ -435,7 +435,7 @@ passed("notification tap reaches the page")
 # Home shows visited sites; remove one.
 restart()
 tap("Menu and tabs")
-tap("New Tab")
+tap("New tab")
 wait("10.0.2.2")
 x, y = wait("10.0.2.2")
 adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
