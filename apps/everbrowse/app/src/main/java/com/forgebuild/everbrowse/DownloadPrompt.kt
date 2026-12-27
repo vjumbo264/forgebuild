@@ -87,9 +87,12 @@ fun DownloadPrompt(
                     Button(enabled = size <= free, onClick = { onStart(named, false) }, modifier = wide) { Text("Start") }
                     FilledTonalButton(onClick = { onStart(named, true) }, modifier = wide) { Text("Download later") }
                 } else {
-                    Button(enabled = size <= free, onClick = { onStart(named, false) }, modifier = wide) { Text("Add with a numbered name") }
-                    duplicates.firstOrNull { it.state != com.forgebuild.everbrowse.core.download.DownloadState.COMPLETED }?.let { old ->
-                        FilledTonalButton(onClick = { onRefreshOld(old.id) }, modifier = wide) { Text("Refresh link") }
+                    val old = Plan.updatable(duplicates).takeIf { pending.url.startsWith("http") && pending.postBody == null }
+                    if (old != null) {
+                        Button(onClick = { onRefreshOld(old.id) }, modifier = wide) { Text("Update existing download link") }
+                        FilledTonalButton(enabled = size <= free, onClick = { onStart(named, false) }, modifier = wide) { Text("Add with a numbered name") }
+                    } else {
+                        Button(enabled = size <= free, onClick = { onStart(named, false) }, modifier = wide) { Text("Add with a numbered name") }
                     }
                     OutlinedButton(onClick = {
                         if (!confirmOverwrite) confirmOverwrite = true

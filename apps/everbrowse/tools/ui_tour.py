@@ -247,6 +247,11 @@ def live_download():
     shot("34-live-segments")
     time.sleep(12)
     shot("35-live-segments-later")
+    start(f"slow-{theme}.bin")
+    wait("Update existing download link")
+    shot("36-duplicate-unfinished")
+    tap("Update existing download link")
+    tap("Open downloads")
     tap("Cancel")
     tap("Cancel download")
 

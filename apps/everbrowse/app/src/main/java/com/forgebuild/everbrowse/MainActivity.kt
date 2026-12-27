@@ -1420,8 +1420,8 @@ class MainActivity : ComponentActivity() {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(64.dp)
-                            .padding(horizontal = s.xs, vertical = s.xxs),
+                            .height(52.dp)
+                            .padding(horizontal = s.xs, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(s.xxs)
                     ) {
@@ -1432,7 +1432,7 @@ class MainActivity : ComponentActivity() {
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(56.dp)
+                                .height(48.dp)
                         ) {
                             Row(
                                 modifier = Modifier
