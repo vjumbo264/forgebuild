@@ -70,12 +70,14 @@ def start(page=None):
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
     time.sleep(4)
-    for label in ("Done", "Not now"):
+    for label in ("Done", "Not now", "OK"):
         if find(label):
             tap(label)
     if page:
         adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", BASE + page, "-n", PKG + "/.MainActivity")
         time.sleep(4)
+        if "alert" not in page and find("OK"):
+            tap("OK")
 
 def gallery(name):
     adb("shell", "am", "force-stop", PKG)
@@ -294,6 +296,7 @@ adb("shell", "wm", "dismiss-keyguard")
 
 for theme in ("light", "dark"):
     adb("shell", "pm", "clear", PKG)
+    adb("shell", "rm", "-rf", "/sdcard/Download/EverBrowse")
     settings()
     step(onboarding)
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
