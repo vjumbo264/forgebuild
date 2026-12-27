@@ -159,7 +159,8 @@ def profiles():
 def profiles_list():
     gallery("profiles")
     shot("13-profiles")
-    tap("Delete Ada")
+    tap("More for Ada")
+    tap("Delete")
     shot("14-profile-delete")
 
 def settings_screen():
@@ -278,7 +279,7 @@ page("menu.html", '<title>Links</title><a style="display:block;font-size:36px;pa
 open("/tmp/site/evtest.bin", "wb").write(os.urandom(2_000_000))
 class Slow(SimpleHTTPRequestHandler):
     """slow.bin honours ranges and trickles, one part slower, so splits can be photographed."""
-    size = 160_000_000
+    size = 400_000_000
     def do_GET(self):
         if not self.path.startswith("/slow"):
             return super().do_GET()

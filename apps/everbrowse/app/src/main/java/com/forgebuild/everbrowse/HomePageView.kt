@@ -109,6 +109,7 @@ private fun Tile(
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.size(52.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 if (icon != null) Image(icon, null, Modifier.size(28.dp))
+                else if (site.host.firstOrNull()?.isDigit() == true) Icon(EngineIcons.Language, null)
                 else Text(site.host.removePrefix("www.").take(1).uppercase(), style = MaterialTheme.typography.titleLarge)
             }
         }

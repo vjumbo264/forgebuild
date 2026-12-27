@@ -1443,12 +1443,12 @@ class MainActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val profile = data.profiles.get(workspace)
-                                val session = profile?.let { "${it.name} • ${it.email}" } ?: "Guest"
+                                val session = profile?.let { "${it.name} • ${it.email}" } ?: if (workspace == null) "Guest" else "New profile"
                                 IconButton(onClick = { panel = Panel.PROFILES }) {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer,
                                         modifier = Modifier.size(32.dp).semantics { contentDescription = "Switch profile" }) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Text((profile?.name ?: "Guest").take(1).uppercase(), style = MaterialTheme.typography.labelLarge)
+                                            Text((profile?.name ?: session).take(1).uppercase(), style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
                                 }

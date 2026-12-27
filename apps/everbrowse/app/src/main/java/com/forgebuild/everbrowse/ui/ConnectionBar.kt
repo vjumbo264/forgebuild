@@ -1,5 +1,6 @@
 package com.forgebuild.everbrowse.ui
 
+import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -34,8 +35,13 @@ fun ConnectionBar(parts: List<Part>, progress: Float, failed: Boolean, modifier:
         // Lines go on top of every fill so a neighbour cannot paint over them.
         parts.forEach { p ->
             if (p.start > 0f) drawRect(start, Offset(size.width * p.start, 0f), Size(thin, size.height))
-            if (p.fill > 0f && p.fill < 1f)
-                drawRect(head, Offset(size.width * (p.start + p.length * p.fill) - thin, 0f), Size(thin * 2, size.height))
+            if (p.fill > 0f && p.fill < 1f) {
+                    val x = size.width * (p.start + p.length * p.fill)
+                    drawRect(head, Offset(x - thin, 0f), Size(thin * 2, size.height))
+                    drawPath(Path().apply {
+                        moveTo(x - thin * 3, 0f); lineTo(x + thin * 3, 0f); lineTo(x, thin * 4); close()
+                    }, start)
+            }
         }
     }
 }

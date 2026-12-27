@@ -452,6 +452,23 @@ if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
     sys.exit("Error: app crashed")
 
 
+# A site asks, and is allowed, inside a profile that is not the guest one.
+other = ThreadingHTTPServer(("0.0.0.0", 8001), functools.partial(SimpleHTTPRequestHandler, directory="/tmp/site"))
+threading.Thread(target=other.serve_forever, daemon=True).start()
+restart()
+tap("Menu and tabs")
+tap("Profiles")
+tap("Add profile")
+wait("Signing in to a profile")
+adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "http://10.0.2.2:8001/note.html", "-n", PKG + "/.MainActivity")
+wait("PERM-default")
+wait("Signing in to a profile")
+tap("ASK-NOTE")
+tap("Allow")
+wait("PERM-granted")
+passed("site permission prompt works in a second profile")
+tap("Cancel")
+
 # Downloads: duplicate gets a numbered name; deleting always asks, and can keep or remove the file.
 def files():
     return adb("shell", "find /sdcard/Download/EverBrowse/Other -type f")

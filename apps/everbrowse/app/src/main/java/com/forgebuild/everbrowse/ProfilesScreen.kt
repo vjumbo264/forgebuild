@@ -72,9 +72,15 @@ fun ProfilesScreen(
                                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 if (p.needsLogin) FilledTonalButton(onClick = { onSignIn(p) }) { Text("Sign in") }
                             }
-                            if (p.id == active) TextButton(onClick = { onEnter(null) }) { Text("Close") }
-                            else TextButton(onClick = { onEnter(p.id) }) { Text("Enter") }
-                            IconButton(onClick = { confirm = p }) { Icon(EngineIcons.Delete, "Delete ${p.name}") }
+                            var menu by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { menu = true }) { Icon(Glyphs.More, "More for ${p.name}") }
+                                DropdownMenu(menu, { menu = false }) {
+                                    DropdownMenuItem(text = { Text(if (p.id == active) "Close profile" else "Enter") },
+                                        onClick = { menu = false; onEnter(if (p.id == active) null else p.id) })
+                                    DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirm = p })
+                                }
+                            }
                         }
                     }
                 }
