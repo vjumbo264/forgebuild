@@ -12,9 +12,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.forgebuild.everbrowse.ui.AppDialog
 import androidx.core.content.ContextCompat
 import com.forgebuild.everbrowse.core.SitePerms
-import android.app.AlertDialog as PlatformDialog
 
 /**
  * The Android half of a site permission: allowing a site is not enough until the app itself
@@ -30,7 +33,7 @@ class SiteAccess(private val activity: ComponentActivity) {
         val ok = held(wait.kind)
         wait.done(ok)
         // Android stops showing its prompt after two refusals: only Settings can change it then.
-        if (!ok && needed(wait.kind).none(activity::shouldShowRequestPermissionRationale)) offerSettings(wait.kind)
+        if (!ok && needed(wait.kind).none(activity::shouldShowRequestPermissionRationale)) offer = wait.kind
         launchNext()
     }
 
@@ -57,18 +60,19 @@ class SiteAccess(private val activity: ComponentActivity) {
         all.isEmpty() || all.any { ContextCompat.checkSelfPermission(activity, it) == PackageManager.PERMISSION_GRANTED }
     }
 
-    private fun offerSettings(kind: SitePerms.Kind) {
-        if (activity.isFinishing) return
-        PlatformDialog.Builder(activity)
-            .setTitle("Allow ${kind.name.lowercase()} for EverBrowse")
-            .setMessage("It is turned off in Android settings, so sites cannot use it.")
-            .setPositiveButton("Open settings") { _, _ ->
+    /** Set when Android no longer asks; the activity shows [SettingsOffer]. */
+    var offer by mutableStateOf<SitePerms.Kind?>(null)
+
+    @Composable
+    fun SettingsOffer() {
+        val kind = offer ?: return
+        AppDialog("Allow ${kind.name.lowercase()} for EverBrowse",
+            "It is turned off in Android settings, so sites cannot use it.", "Open settings", {
+                offer = null
                 runCatching {
                     activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.packageName)))
                 }
-            }
-            .setNegativeButton("Not now", null)
-            .show()
+            }, { offer = null }, dismiss = "Not now")
     }
 }
 

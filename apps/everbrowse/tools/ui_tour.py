@@ -201,7 +201,7 @@ def js_dialog():
 def context_menu():
     start("menu.html")
     hold("HOLD-LINK")
-    wait("Open in New Tab", "Open in new tab")
+    wait("Open in new tab")
     shot("20-context-menu")
     key("KEYCODE_BACK")
 
@@ -245,8 +245,10 @@ def live_download():
     time.sleep(6)
     tap("Open downloads")
     shot("34-live-segments")
-    time.sleep(12)
+    time.sleep(24)
     shot("35-live-segments-later")
+    tap("Connections (8 active)")
+    shot("37-live-connections")
     start(f"slow-{theme}.bin")
     wait("Update existing download link")
     shot("36-duplicate-unfinished")
@@ -276,7 +278,7 @@ page("menu.html", '<title>Links</title><a style="display:block;font-size:36px;pa
 open("/tmp/site/evtest.bin", "wb").write(os.urandom(2_000_000))
 class Slow(SimpleHTTPRequestHandler):
     """slow.bin honours ranges and trickles, one part slower, so splits can be photographed."""
-    size = 24_000_000
+    size = 160_000_000
     def do_GET(self):
         if not self.path.startswith("/slow"):
             return super().do_GET()
@@ -290,7 +292,7 @@ class Slow(SimpleHTTPRequestHandler):
         if m:
             self.send_header("Content-Range", f"bytes {a}-{b}/{self.size}")
         self.end_headers()
-        pause = 0.5 if a == 0 else 0.08
+        pause = 0.5 if a == 0 else 0.02
         try:
             for at in range(a, b + 1, 16384):
                 self.wfile.write(bytes(min(16384, b + 1 - at)))

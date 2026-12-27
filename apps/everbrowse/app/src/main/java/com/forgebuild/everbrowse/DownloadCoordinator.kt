@@ -495,7 +495,7 @@ object DownloadCoordinator {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(context, "No app available to open this file", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
-            Toast.makeText(context, "Cannot open file: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "This file could not be opened", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -554,7 +554,7 @@ object DownloadCoordinator {
                 }
                 context.startActivity(intent)
             } catch (_: Exception) {
-                Toast.makeText(context, "Downloads folder: /Downloads", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Your files are in Download/EverBrowse", Toast.LENGTH_LONG).show()
             }
         }
     }

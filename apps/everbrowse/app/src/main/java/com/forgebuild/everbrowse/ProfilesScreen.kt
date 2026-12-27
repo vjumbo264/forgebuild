@@ -23,6 +23,7 @@ import com.forgebuild.everbrowse.core.data.BrowserProfile
 import com.forgebuild.everbrowse.ui.*
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** [profiles] arrive most recently used first. */
@@ -39,6 +40,10 @@ fun ProfilesScreen(
 ) {
     var confirm by remember { mutableStateOf<BrowserProfile?>(null) }
     BackHandler(onBack = onClose)
+    // Ticks so that "3 min ago" stays true while the page is open.
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) { delay(20_000); value = System.currentTimeMillis() }
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -58,11 +63,11 @@ fun ProfilesScreen(
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(p.email, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(LastUsed.label(p.lastUsed, System.currentTimeMillis()) + " • " + tabs(tabCount(p.id)),
+                                Text((if (p.id == active) "In use now" else LastUsed.label(p.lastUsed, now)) + " • " + tabs(tabCount(p.id)),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 val badges = listOfNotNull(
                                     "Last used".takeIf { index == 0 && p.lastUsed > 0 },
-                                    "Active".takeIf { p.id == active }, "Signed out".takeIf { p.needsLogin })
+                                    "Signed out".takeIf { p.needsLogin })
                                 if (badges.isNotEmpty()) Text(badges.joinToString(" • "),
                                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 if (p.needsLogin) FilledTonalButton(onClick = { onSignIn(p) }) { Text("Sign in") }

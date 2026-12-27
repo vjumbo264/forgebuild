@@ -109,7 +109,7 @@ fun TabsDrawerSheet(
             FilledTonalButton(onClick = onNewTab, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Icon(EngineIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(s.xs))
-                Text("New Tab")
+                Text("New tab")
             }
 
             // --- Tab List with Generous Rounded Cards ---
@@ -172,7 +172,7 @@ fun TabsDrawerSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
+                                if (!tab.isHomePage) Text(
                                     text = tab.displayUrl,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isSelected) contentColor.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -197,7 +197,7 @@ fun TabsDrawerSheet(
             }
 
             if (tabs.size > 1) TextButton(onClick = onCloseAllTabs, modifier = Modifier.align(Alignment.End)) {
-                Text("Close Others")
+                Text("Close other tabs")
             }
             HorizontalDivider()
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(s.xs)) {

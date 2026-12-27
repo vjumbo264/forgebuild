@@ -59,10 +59,14 @@ class BrowsingTest {
         val utc = TimeZone.getTimeZone("UTC")
         val noon = 20_000 * day + day / 2
         assertEquals("Not used yet", LastUsed.label(0, noon, utc))
-        assertEquals("Used today", LastUsed.label(noon - 3_600_000, noon, utc))
-        assertEquals("Used yesterday", LastUsed.label(noon - day, noon, utc))
-        assertEquals("Used 3 days ago", LastUsed.label(noon - 3 * day, noon, utc))
-        assertTrue(LastUsed.label(noon - 90 * day, noon, utc).matches(Regex("Used \\d+ \\w{3} \\d{4}")))
+        val now = 200 * day + day / 2 // 20 July 1970, 12:00 UTC
+        assertEquals("Used just now", LastUsed.label(now - 20_000, now, utc))
+        assertEquals("Used 3 min ago", LastUsed.label(now - 3 * 60_000, now, utc))
+        assertEquals("Used at 9:12 AM", LastUsed.label(now - 168 * 60_000, now, utc))
+        assertEquals("Used yesterday, 12:00 PM", LastUsed.label(now - day, now, utc))
+        assertEquals("Used 3 days ago", LastUsed.label(now - 3 * day, now, utc))
+        assertEquals("Used 21 April", LastUsed.label(now - 90 * day, now, utc))
+        assertEquals("Used 20 July 1970", LastUsed.label(now, now + 365 * day, utc))
     }
 
     @Test fun offlineSuggestionsAreEmpty() {

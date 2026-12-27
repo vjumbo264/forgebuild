@@ -499,6 +499,8 @@ class MainActivity : ComponentActivity() {
                             }, ::reply)
                         }
 
+                        access.SettingsOffer()
+
                         storageAsk?.let { pending ->
                             AppDialog("Allow file access",
                                 "EverBrowse needs access to all files to save downloads in your Download folder.",
@@ -980,7 +982,7 @@ class MainActivity : ComponentActivity() {
                     }
                     runOnUiThread {
                         saved.onSuccess { DownloadCoordinator.addFinished(it, mime); startedName = it.name }
-                            .onFailure { Toast.makeText(this, "Download failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                            .onFailure { Toast.makeText(this, "Download failed. Check free space and try again.", Toast.LENGTH_LONG).show() }
                     }
                 }
             }
@@ -1116,7 +1118,7 @@ class MainActivity : ComponentActivity() {
     private fun startNow(pending: DownloadCoordinator.PendingDownload, later: Boolean) {
         startedName = pending.suggestedName
         DownloadCoordinator.startDownload(this, pending, { ok, result ->
-            if (!ok) Toast.makeText(this@MainActivity, "Download failed: $result", Toast.LENGTH_LONG).show()
+            if (!ok) Toast.makeText(this@MainActivity, "The download could not start. Try again.", Toast.LENGTH_LONG).show()
         }, later)
     }
 

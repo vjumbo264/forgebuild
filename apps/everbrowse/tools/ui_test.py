@@ -36,6 +36,11 @@ def wait(label, seconds=40):
         if other:
             adb("shell", "input", "tap", *map(str, other))
         time.sleep(2)
+    os.makedirs("/tmp/shots", exist_ok=True)
+    with open("/tmp/shots/failure.png", "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    for line in adb("logcat", "-d", "-s", "chromium:*", "cr_*:*", "AndroidRuntime:E").splitlines()[-12:]:
+        print("NOTE log", line[:250])
     sys.exit(f"Error: '{label}' not on screen: " + " | ".join(re.findall(r'(?:text|content-desc)="([^"]+)"', screen()))[:1500])
 
 def scroll_to(label):
@@ -204,7 +209,7 @@ page("menu.html", '<a style="display:block;font-size:40px;padding:60px 0" href="
 view("menu.html")
 x, y = wait("HOLD-LINK")
 adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "1200")
-wait("Open in New Tab")
+wait("Open in new tab")
 passed("long-press menu")
 adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
@@ -240,7 +245,7 @@ passed("bookmarks and history")
 view("tab.html")
 tap("Menu and tabs")
 wait("Close tabs drawer")
-tap("New Tab")
+tap("New tab")
 passed("tab drawer and new tab")
 
 if PKG in "".join(re.findall(r"FATAL EXCEPTION.*\n.*", adb("logcat", "-d"))):
