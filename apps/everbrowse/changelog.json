@@ -1,5 +1,17 @@
 [
   {
+    "version": "20",
+    "items": [
+      "A fresh look for the whole app: one address bar, a bottom bar, and redesigned home, menus, profiles, settings, downloads and dialogs",
+      "Downloads keep retrying by themselves after drops, busy servers and lost network, then carry on where they stopped",
+      "Connections that finish early now take over part of the slowest one, shown live on a segmented bar",
+      "Websites can ask for camera, microphone and location, and you can change your answers in Settings",
+      "Update an existing download's link straight from the duplicate prompt",
+      "The page on screen keeps running when you leave the app",
+      "Animated compass when the app opens"
+    ]
+  },
+  {
     "version": "19",
     "items": [
       "Chrome-style address bar with history, bookmarks, search suggestions and easy link editing",
