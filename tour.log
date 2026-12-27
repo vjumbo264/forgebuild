@@ -1,0 +1,187 @@
+NOTE shot onboarding light
+NOTE shot home_empty light
+127.0.0.1 - - [27/Dec/2026 07:39:34] "GET /a.html HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:39:35] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:39:35] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [27/Dec/2026 07:39:44] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:39:44] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [27/Dec/2026 07:39:56] "GET /b.html HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:39:57] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:39:57] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [27/Dec/2026 07:40:06] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:40:06] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [27/Dec/2026 07:40:07] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:40:07] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [27/Dec/2026 07:40:17] "GET /a.html HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 07:40:18] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:40:18] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot toolbar light
+NOTE shot home light
+127.0.0.1 - - [27/Dec/2026 07:41:11] "GET /a.html HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 07:41:11] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:41:11] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot address light
+127.0.0.1 - - [27/Dec/2026 07:41:42] "GET /a.html HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 07:41:43] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:41:43] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot drawer light
+127.0.0.1 - - [27/Dec/2026 07:42:16] "GET /a.html HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 07:42:17] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:42:17] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot library light
+NOTE shot profiles light
+NOTE shot profiles_list light
+NOTE shot settings_screen light
+NOTE shot settings_sub light
+NOTE shot restore light
+127.0.0.1 - - [27/Dec/2026 07:45:02] "GET /perm.html HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:45:03] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:45:03] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot permission light
+127.0.0.1 - - [27/Dec/2026 07:45:32] "GET /alert.html HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:45:33] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:45:33] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot js_dialog light
+127.0.0.1 - - [27/Dec/2026 07:45:59] "GET /menu.html HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:46:00] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:46:00] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot context_menu light
+127.0.0.1 - - [27/Dec/2026 07:46:31] "GET /evtest-light.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:46:32] "GET /evtest-light.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:46:44] "GET /evtest-light.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:47:07] "GET /evtest-light.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:47:08] "GET /evtest-light.bin HTTP/1.1" 200 -
+NOTE shot prompt light
+NOTE shot downloads light
+NOTE shot downloads_detail light
+NOTE shot refresh_link light
+NOTE shot page_error light
+127.0.0.1 - - [27/Dec/2026 07:49:06] "GET /slow-light.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:49:07] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:14] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:15] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:15] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:15] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:15] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:15] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:15] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:15] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:50] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:50] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:50] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:50] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:50] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:50] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:50] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:49:50] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:05] "GET /slow-light.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:50:06] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:17] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:17] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:17] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:17] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:17] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:17] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:17] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:17] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:17] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:18] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:18] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:18] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:18] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:18] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:18] "GET /slow-light.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 07:50:18] "GET /slow-light.bin HTTP/1.1" 206 -
+NOTE missed live_download light missing Cancel in: Back | Downloads | Search downloads | Sort by Newest | Open folder | All | Active | Done | Failed | Compressed | Other | slow-light.bin | 381.5 MB | Share | Delete | Other | evtest-light.bin | 1.9 MB | Share | Delete
+NOTE shot onboarding dark
+NOTE shot home_empty dark
+127.0.0.1 - - [27/Dec/2026 07:51:33] "GET /a.html HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:51:34] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:51:34] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [27/Dec/2026 07:51:43] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:51:43] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [27/Dec/2026 07:51:55] "GET /b.html HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:51:55] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:51:55] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [27/Dec/2026 07:52:05] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:52:05] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [27/Dec/2026 07:52:06] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:52:06] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [27/Dec/2026 07:52:17] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:52:17] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot toolbar dark
+NOTE shot home dark
+127.0.0.1 - - [27/Dec/2026 07:53:09] "GET /a.html HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 07:53:10] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:53:10] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot address dark
+127.0.0.1 - - [27/Dec/2026 07:53:41] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:53:41] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot drawer dark
+127.0.0.1 - - [27/Dec/2026 07:54:14] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:54:14] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot library dark
+NOTE shot profiles dark
+NOTE shot profiles_list dark
+NOTE shot settings_screen dark
+NOTE shot settings_sub dark
+NOTE shot restore dark
+127.0.0.1 - - [27/Dec/2026 07:56:59] "GET /perm.html HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:57:00] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:57:00] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot permission dark
+127.0.0.1 - - [27/Dec/2026 07:57:29] "GET /alert.html HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:57:30] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:57:30] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot js_dialog dark
+127.0.0.1 - - [27/Dec/2026 07:57:56] "GET /menu.html HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:57:57] code 404, message File not found
+127.0.0.1 - - [27/Dec/2026 07:57:57] "GET /favicon.ico HTTP/1.1" 404 -
+NOTE shot context_menu dark
+127.0.0.1 - - [27/Dec/2026 07:58:27] "GET /evtest-dark.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:58:28] "GET /evtest-dark.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:58:40] "GET /evtest-dark.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:59:03] "GET /evtest-dark.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 07:59:03] "GET /evtest-dark.bin HTTP/1.1" 200 -
+NOTE shot prompt dark
+NOTE shot downloads dark
+NOTE shot downloads_detail dark
+NOTE shot refresh_link dark
+NOTE shot page_error dark
+127.0.0.1 - - [27/Dec/2026 08:01:02] "GET /slow-dark.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 08:01:02] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:10] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:10] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:10] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:10] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:10] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:10] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:10] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:10] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:46] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:46] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:46] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:46] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:46] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:46] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:46] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:01:46] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:01] "GET /slow-dark.bin HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 08:02:02] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:13] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:13] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:13] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:13] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:13] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:13] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:13] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:13] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:13] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:14] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:14] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:14] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:14] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:14] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:14] "GET /slow-dark.bin HTTP/1.1" 206 -
+127.0.0.1 - - [27/Dec/2026 08:02:14] "GET /slow-dark.bin HTTP/1.1" 206 -
+NOTE missed live_download dark missing Cancel in: Back | Downloads | Search downloads | Sort by Newest | Open folder | All | Active | Done | Failed | Compressed | Other | slow-dark.bin | 381.5 MB | Share | Delete | Other | evtest-dark.bin | 1.9 MB | Share | Delete
