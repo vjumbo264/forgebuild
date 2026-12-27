@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [wip-everbrowse]
-    paths: ["apps/everbrowse/tools/ui_tour.py", ".github/workflows/everbrowse-shots.yml"]
+    paths: ["apps/everbrowse/tools/ui_tour.py", "apps/everbrowse/tools/splash.sh", ".github/workflows/everbrowse-shots.yml"]
 permissions:
   contents: write
 concurrency:

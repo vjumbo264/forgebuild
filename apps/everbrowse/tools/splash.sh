@@ -17,6 +17,8 @@ measure() {
   done | sort -n | sed -n 4p
 }
 echo "startup median ms: v19=$(measure old) new=$(measure new)" | tee /tmp/shots/startup.txt
+# The emulator action turns animations off; the launch animation needs them on.
+for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 1; done
 for theme in no yes; do
   adb shell cmd uimode night $theme
   adb shell am force-stop $PKG; sleep 3
