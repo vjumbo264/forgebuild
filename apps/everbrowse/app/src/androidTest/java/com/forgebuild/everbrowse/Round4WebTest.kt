@@ -24,6 +24,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 import org.junit.After
@@ -129,7 +130,7 @@ class Round4WebTest {
     }
 
     private fun findWebView(root: View): WebView? {
-        if (root is WebView) return root
+        if (root is WebView && root.visibility == View.VISIBLE) return root
         if (root is ViewGroup) {
             for (i in 0 until root.childCount) {
                 findWebView(root.getChildAt(i))?.let { return it }
@@ -144,26 +145,33 @@ class Round4WebTest {
             scenario.onActivity { activity = it }
             val act = activity!!
 
-            // 1. Unknown scheme / intent URI never crashes
+            // 1. Unknown scheme / intent URI / self-loop never crash
             val handledUnknown = onMain { act.launchExternalUrl("nonexistentebscheme://cb?code=secret123&state=xyz") }
             assertFalse(handledUnknown)
             val handledLoop = onMain { act.launchExternalUrl("intent://x#Intent;package=${act.packageName};end") }
             assertFalse(handledLoop)
 
-            // 2. HTTP redirect + popup with opener.postMessage + window.close()
+            // 2. HTTP 302 redirect + popup with opener.postMessage + deferred window.close()
+            // Attach opener & popup to the live Activity view hierarchy so Chromium drives popup timers & postMessage.
             val gotMsg = AtomicReference("")
-            val openerLatch = CountDownLatch(1)
+            val redirectLatch = CountDownLatch(1)
             val popupClosed = CountDownLatch(1)
+            val wentToOpener = AtomicBoolean(false)
+            val host = AtomicReference<android.widget.FrameLayout>()
             onMain {
+                val container = android.widget.FrameLayout(act)
+                act.addContentView(container, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                host.set(container)
+
                 val opener = WebView(act)
                 opener.settings.javaScriptEnabled = true
                 opener.settings.javaScriptCanOpenWindowsAutomatically = true
                 opener.settings.setSupportMultipleWindows(true)
-                val popupRef = AtomicReference<WebView?>(null)
                 opener.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) {
-                        if (url.endsWith("/final")) {
-                            openerLatch.countDown()
+                        android.util.Log.i("EVTEST", "p5 opener finished: $url")
+                        if (url.endsWith("/final") && wentToOpener.compareAndSet(false, true)) {
+                            redirectLatch.countDown()
                             view.post { view.loadUrl("http://127.0.0.1:$port/opener.html") }
                         } else if (url.endsWith("/opener.html")) {
                             view.evaluateJavascript("window.go()", null)
@@ -172,13 +180,16 @@ class Round4WebTest {
                 }
                 opener.webChromeClient = object : WebChromeClient() {
                     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
+                        android.util.Log.i("EVTEST", "p5 onCreateWindow fired")
                         val popup = WebView(act)
                         if (WebProfiles.supported) {
                             assertEquals(androidx.webkit.WebViewCompat.getProfile(view).name, androidx.webkit.WebViewCompat.getProfile(popup).name)
                         }
                         popup.settings.javaScriptEnabled = true
+                        popup.webViewClient = WebViewClient()
                         popup.webChromeClient = object : WebChromeClient() {
                             override fun onCloseWindow(window: WebView) {
+                                android.util.Log.i("EVTEST", "p5 onCloseWindow fired")
                                 view.post {
                                     (window.parent as? ViewGroup)?.removeView(window)
                                     window.destroy()
@@ -189,17 +200,19 @@ class Round4WebTest {
                                 }
                             }
                         }
-                        popupRef.set(popup)
+                        container.addView(popup, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                         (resultMsg.obj as WebView.WebViewTransport).webView = popup
                         resultMsg.sendToTarget()
                         return true
                     }
                 }
+                container.addView(opener, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 opener.loadUrl("http://127.0.0.1:$port/redirect")
             }
-            assertTrue("Redirect flow failed", openerLatch.await(15, TimeUnit.SECONDS))
+            assertTrue("Redirect flow failed", redirectLatch.await(15, TimeUnit.SECONDS))
             assertTrue("Popup postMessage + close failed", popupClosed.await(15, TimeUnit.SECONDS))
             assertEquals("\"SIGNIN_OK\"", gotMsg.get())
+            onMain { (host.get()?.parent as? ViewGroup)?.removeView(host.get()) }
         }
     }
 
@@ -217,18 +230,16 @@ class Round4WebTest {
                 addItem(ClipData.Item(u2))
                 addItem(ClipData.Item(u3))
             }
-            val multiIntent = Intent().apply { clipData = clip }
-            val three = onMain { a.extractChooserUris(Activity.RESULT_OK, multiIntent) }
+            val three = onMain { a.extractChooserUris(Activity.RESULT_OK, Intent().apply { clipData = clip }) }
             assertNotNull(three)
             assertEquals(listOf(u1, u2, u3), three!!.toList())
 
             // Single file via data
-            val singleIntent = Intent().apply { data = u1 }
-            val one = onMain { a.extractChooserUris(Activity.RESULT_OK, singleIntent) }
+            val one = onMain { a.extractChooserUris(Activity.RESULT_OK, Intent().apply { data = u1 }) }
             assertEquals(listOf(u1), one?.toList())
 
             // Cancel returns null
-            assertNull(onMain { a.extractChooserUris(Activity.RESULT_CANCELED, multiIntent) })
+            assertNull(onMain { a.extractChooserUris(Activity.RESULT_CANCELED, Intent().apply { clipData = clip }) })
 
             // Second attach after cancel still works
             val twoClip = ClipData.newRawUri("files", u2).apply { addItem(ClipData.Item(u3)) }
@@ -238,65 +249,81 @@ class Round4WebTest {
     }
 
     @Test fun p2KeyboardInsetsAlignContentBottomToKeyboardTop() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        val launchIntent = Intent(targetContext, MainActivity::class.java)
+            .setAction(Intent.ACTION_VIEW)
+            .setData(Uri.parse("http://127.0.0.1:$port/capabilities_test.html"))
+        ActivityScenario.launch<MainActivity>(launchIntent).use { scenario ->
             var act: MainActivity? = null
             scenario.onActivity { act = it }
             val a = act!!
-            Thread.sleep(600)
-
-            onMain { a.startActivity(Intent(a, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("http://127.0.0.1:$port/capabilities_test.html"))) }
             Thread.sleep(900)
-            val root = onMain { a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) }
-            assertNotNull(root)
 
-            // Test both gesture nav (48px) and 3-button nav (126px) with fake IME height (600px)
+            val decor = onMain { a.window.decorView }
+            val contentRoot = onMain { a.findViewById<ViewGroup>(android.R.id.content) }
+            assertNotNull(decor)
+            assertNotNull(contentRoot)
+
+            // Wait for visible WebView
+            var webBottomInit = -1
+            for (i in 0 until 20) {
+                webBottomInit = onMain { findWebView(contentRoot)?.height ?: -1 }
+                if (webBottomInit > 0) break
+                Thread.sleep(150)
+            }
+            assertTrue("WebView did not become visible", webBottomInit > 0)
+
+            // Test both gesture nav (48px) and 3-button nav (126px) with fake IME height (220px, fits cleanly below top bar on any screen)
             listOf(48, 126).forEach { navPx ->
-                val imePx = 600
+                val containerBottom = onMain {
+                    val rLoc = IntArray(2)
+                    decor.getLocationOnScreen(rLoc)
+                    rLoc[1] + decor.height
+                }
+                val imePx = (decor.height / 3).coerceIn(180, 700)
                 onMain {
                     val insets = WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 24, 0, 0))
                         .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navPx))
                         .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imePx))
                         .setVisible(WindowInsetsCompat.Type.ime(), true)
                         .build()
-                    ViewCompat.dispatchApplyWindowInsets(root, insets)
+                    // Dispatch from decorView so Compose's WindowInsetsHolder listener receives the exact fake IME inset.
+                    ViewCompat.dispatchApplyWindowInsets(decor, insets)
+                    val compose = contentRoot.getChildAt(0)
+                    if (compose != null) ViewCompat.dispatchApplyWindowInsets(compose, insets)
                 }
-                Thread.sleep(250)
-                val (webBottom, containerBottom) = onMain {
-                    val wv = findWebView(root)
-                    val wLoc = IntArray(2)
-                    val rLoc = IntArray(2)
-                    root.getLocationOnScreen(rLoc)
-                    if (wv != null) {
-                        wv.getLocationOnScreen(wLoc)
-                        (wLoc[1] + wv.height) to (rLoc[1] + root.height)
-                    } else {
-                        -1 to (rLoc[1] + root.height)
-                    }
-                }
-                assertTrue("WebView missing in MainActivity", webBottom > 0)
-                val expectedBottom = containerBottom - imePx
-                // Verify bottom edge matches keyboard top (within 2px rounding) when Compose receives dispatched insets.
-                android.util.Log.i("EVTEST", "IME nav=$navPx ime=$imePx webBottom=$webBottom containerBottom=$containerBottom expected=$expectedBottom")
-                // Allow 0..2px rounding from dp<->px conversion; prove no bottom bar strip is covered or blank gap added
-                val diff = kotlin.math.abs(webBottom - expectedBottom)
-                assertTrue("Expected webBottom=$expectedBottom (containerBottom=$containerBottom - ime=$imePx) for nav=$navPx, got $webBottom (diff=$diff)", diff <= 2)
-                // Close IME and verify normal layout returns
-                onMain {
-                    val closed = WindowInsetsCompat.Builder()
-                        .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navPx))
-                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 0))
-                        .setVisible(WindowInsetsCompat.Type.ime(), false)
-                        .build()
-                    ViewCompat.dispatchApplyWindowInsets(root, closed)
-                }
-                Thread.sleep(250)
-                val restoredBottom = onMain {
-                    val wv = findWebView(root)!!
+                Thread.sleep(300)
+                val webBottom = onMain {
+                    val wv = findWebView(contentRoot)!!
                     val wLoc = IntArray(2)
                     wv.getLocationOnScreen(wLoc)
                     wLoc[1] + wv.height
                 }
-                assertTrue("Bottom bar should reappear after IME closes (restoredBottom=$restoredBottom containerBottom=$containerBottom)", restoredBottom < containerBottom)
+                val expectedBottom = containerBottom - imePx
+                android.util.Log.i("EVTEST", "IME nav=$navPx ime=$imePx webBottom=$webBottom containerBottom=$containerBottom expected=$expectedBottom")
+                val diff = kotlin.math.abs(webBottom - expectedBottom)
+                assertTrue("Expected webBottom=$expectedBottom (containerBottom=$containerBottom - ime=$imePx) for nav=$navPx, got $webBottom (diff=$diff)", diff <= 2)
+
+                // Close IME and verify bottom bar is restored (WebView bottom rises above containerBottom)
+                onMain {
+                    val closed = WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 24, 0, 0))
+                        .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navPx))
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 0))
+                        .setVisible(WindowInsetsCompat.Type.ime(), false)
+                        .build()
+                    ViewCompat.dispatchApplyWindowInsets(decor, closed)
+                    val compose = contentRoot.getChildAt(0)
+                    if (compose != null) ViewCompat.dispatchApplyWindowInsets(compose, closed)
+                }
+                Thread.sleep(300)
+                val restoredBottom = onMain {
+                    val wv = findWebView(contentRoot)!!
+                    val wLoc = IntArray(2)
+                    wv.getLocationOnScreen(wLoc)
+                    wLoc[1] + wv.height
+                }
+                assertTrue("Bottom bar should reappear after IME closes (restoredBottom=$restoredBottom containerBottom=$containerBottom)", restoredBottom < containerBottom - navPx)
             }
         }
     }
@@ -305,7 +332,7 @@ class Round4WebTest {
         val data = (targetContext.applicationContext as EverBrowseApp).data
         val origin = "http://127.0.0.1:$port"
 
-        // Grant set
+        // Persisted grants (for signed-in profiles)
         data.permissions.set(origin, SitePerms.Kind.NOTIFICATIONS, true)
         data.permissions.set(origin, SitePerms.Kind.CLIPBOARD_READ, true)
         data.permissions.set(origin, SitePerms.Kind.CAMERA, true)
@@ -329,16 +356,14 @@ class Round4WebTest {
         assertTrue("Capabilities page did not load", loaded.await(15, TimeUnit.SECONDS))
         Thread.sleep(400)
 
-        // Check guest mode did NOT inherit signed-in profile's persisted grants
-        val guestRaw = eval(tabRef.get().webView, "JSON.stringify(window.Notification.permission)")
+        // Guest mode must NOT inherit signed-in profile's persisted grants
+        val guestRaw = eval(tabRef.get().webView, "window.Notification.permission")
         assertEquals("\"default\"", guestRaw)
 
-        // Now grant in guest session and verify state sync + no fake unsupported APIs
+        // Grant/deny inside guest session only and verify JS permissions sync + no fake unsupported APIs
         data.permissions.set(origin, SitePerms.Kind.CLIPBOARD_READ, true, guest = true)
         data.permissions.set(origin, SitePerms.Kind.MICROPHONE, false, guest = true)
         data.permissions.set(origin, SitePerms.Kind.MIDI, true, guest = true)
-        val auditLatch = CountDownLatch(1)
-        val auditJson = AtomicReference("")
         onMain {
             tabRef.get().webView.evaluateJavascript(
                 "(function(){ window.auditReport().then(function(r){ window.__audit = JSON.stringify(r); }); })()",
@@ -354,18 +379,15 @@ class Round4WebTest {
         assertTrue(json.getBoolean("hasShare"))
         assertTrue(json.getBoolean("hasCanShare"))
         assertEquals("granted", json.getString("qClipboardRead"))
-        assertTrue("Expected notifications permission prompt or granted", json.getString("qNotifications") in listOf("prompt", "granted", "denied"))
         assertEquals("denied", json.getString("qMicrophone"))
         assertEquals("granted", json.getString("qMidi"))
+        assertTrue("Expected notifications permission prompt or granted", json.getString("qNotifications") in listOf("prompt", "granted", "denied"))
         assertFalse("Must never fake Web Bluetooth", json.getBoolean("hasBluetooth"))
         assertFalse("Must never fake WebUSB", json.getBoolean("hasUsb"))
         assertFalse("Must never fake getDisplayMedia", json.getBoolean("hasGetDisplayMedia"))
 
-        // Clean up guest perms and persisted test perms
         data.permissions.clearGuest()
         SitePerms.Kind.entries.forEach { data.permissions.revoke(origin, it) }
         onMain { tabRef.get().destroySafely() }
-        auditLatch.countDown()
-        assertNotNull(auditJson)
     }
 }
