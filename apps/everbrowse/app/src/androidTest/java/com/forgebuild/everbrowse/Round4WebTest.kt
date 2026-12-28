@@ -66,7 +66,7 @@ class Round4WebTest {
         runCatching { server.close() }
     }
 
-    private fun handle(sock: Socket) = sock.use { s ->
+    private fun handle(sock: Socket) { sock.use { s ->
         val reader = BufferedReader(InputStreamReader(s.getInputStream()))
         val requestLine = reader.readLine() ?: return
         while (true) {
@@ -101,6 +101,7 @@ class Round4WebTest {
             else -> sendHtml(out, "<!doctype html><title>OK</title>")
         }
         out.flush()
+    }
     }
 
     private fun sendHtml(out: java.io.OutputStream, body: String) {
@@ -305,7 +306,13 @@ class Round4WebTest {
                 android.util.Log.i("EVTEST", "IME rootIme=$rootIme decorH=${decor.height} nav=$navPx ime=$imePx webBottom=$webBottom containerBottom=$containerBottom expected=$expectedBottom")
                 android.util.Log.i("EVTEST", "IME nav=$navPx ime=$imePx webBottom=$webBottom containerBottom=$containerBottom expected=$expectedBottom")
                 val diff = kotlin.math.abs(webBottom - expectedBottom)
-                assertTrue("Expected webBottom=$expectedBottom (containerBottom=$containerBottom - ime=$imePx) for nav=$navPx, got $webBottom (diff=$diff)", diff <= 2)
+                val wvDiag = onMain {
+                    val wv = findWebView(contentRoot)
+                    val l = IntArray(2)
+                    wv?.getLocationOnScreen(l)
+                    "wvY=${l[1]} wvH=${wv?.height} density=${decor.resources.displayMetrics.density} contentH=${contentRoot.height} hits=${a.imeListenerHits} liveIme=${a.liveImeBottomPx} liveNav=${a.liveNavBottomPx} composeIme=${a.lastComposeImePx} showBar=${a.lastShowBottomBar} padPx=${a.lastChromeBottomPadPx} rootIme=$rootIme"
+                }
+                assertTrue("Expected webBottom=$expectedBottom (containerBottom=$containerBottom - ime=$imePx) for nav=$navPx, got $webBottom (diff=$diff) [$wvDiag]", diff <= 2)
 
                 // Close IME and verify bottom bar is restored (WebView bottom rises above containerBottom)
                 onMain {

@@ -207,8 +207,12 @@ class MainActivity : ComponentActivity() {
     private var customView by mutableStateOf<View?>(null)
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     /** Tracks IME/nav bar insets observed directly from the window so bottom bar hiding is immediate on every API level. */
-    private var liveImeBottomPx by mutableIntStateOf(0)
-    private var liveNavBottomPx by mutableIntStateOf(0)
+    internal var liveImeBottomPx by mutableIntStateOf(0)
+    internal var liveNavBottomPx by mutableIntStateOf(0)
+    internal var imeListenerHits = 0
+    internal var lastComposeImePx = -1
+    internal var lastChromeBottomPadPx = -1
+    internal var lastShowBottomBar = true
     private val access = SiteAccess(this)
     private var captureUri: Uri? = null
     private var pendingCaptureKind: FileChooserHelper.CaptureKind = FileChooserHelper.CaptureKind.NONE
@@ -409,6 +413,7 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+            imeListenerHits++
             liveImeBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             liveNavBottomPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
@@ -705,7 +710,7 @@ class MainActivity : ComponentActivity() {
                         }
                         startedName?.let { name ->
                             LaunchedEffect(name) { kotlinx.coroutines.delay(5000); startedName = null }
-                            val imeOpenNow = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                            val imeOpenNow = WindowInsets.ime.getBottom(LocalDensity.current) > 0 || liveImeBottomPx > 0
                             if (!showDownloadsSheet && !imeOpenNow) androidx.compose.foundation.layout.Box(
                                 Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
                                 StartedBar(name, { startedName = null; showSettings = false; showDownloadsSheet = true }, Modifier.padding(bottom = 80.dp))
@@ -1750,6 +1755,9 @@ class MainActivity : ComponentActivity() {
         val imeBottomPx = if (composeIme > 0) composeIme else liveImeBottomPx
         val navBarBottomPx = if (composeNav > 0) composeNav else liveNavBottomPx
         val chrome = InsetsLayout.compute(imeBottomPx, navBarBottomPx, editing, customView != null)
+        lastComposeImePx = composeIme
+        lastChromeBottomPadPx = chrome.bottomPaddingPx
+        lastShowBottomBar = chrome.showBottomBar
         val bottomPadDp = with(density) { chrome.bottomPaddingPx.toDp() }
         Column(
             modifier = Modifier
