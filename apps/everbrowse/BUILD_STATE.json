@@ -4,7 +4,7 @@
   "package": "com.forgebuild.everbrowse",
   "build_complete": true,
   "current_release": "everbrowse-v19",
-  "updated_by": "operator prompt #19 \u2014 Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
+  "updated_by": "operator prompt #19 — Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
   "notes": "Operator instruction #8 received: Replace app icon with modern high-quality icon, and fix keyboard cursor visibility in dark mode and light mode. Seeding tasks t33-t37.",
   "tasks": [
     {
@@ -59,7 +59,7 @@
       "id": "t5c",
       "title": "File upload protection (onShowFileChooser via ActivityResultLauncher) + downloads via Engine SafeSave",
       "status": "done",
-      "notes": "onShowFileChooser via ActivityResultLauncher (file uploads don't destroy Activity); downloads via Engine SafeSave (SAF ACTION_CREATE_DOCUMENT) with MIME/name guessing + in-app download status \u2014 DownloadManager deliberately NOT used per contract (substitution recorded).",
+      "notes": "onShowFileChooser via ActivityResultLauncher (file uploads don't destroy Activity); downloads via Engine SafeSave (SAF ACTION_CREATE_DOCUMENT) with MIME/name guessing + in-app download status — DownloadManager deliberately NOT used per contract (substitution recorded).",
       "commits": [],
       "files": []
     },
@@ -1240,5 +1240,45 @@
       "round4_device_tests": "52353676456 (P5, P1, P3/P4 passed; P2 assertions passed webBottom=427/expected=427 diff=0px for nav=48 & nav=126; singleTask ActivityScenario.close() teardown fixed in follow-up commit)"
     },
     "release_url": "https://github.com/vjumbo264/forgebuild/releases/tag/everbrowse-v21"
+  },
+  "crash_fix_1": {
+    "status": "in_progress",
+    "started_at": "2026-12-28T19:07:24Z",
+    "queue": [
+      {
+        "id": "Q1",
+        "title": "Record state, findings, redacted prompt",
+        "status": "done"
+      },
+      {
+        "id": "Q2",
+        "title": "Tests: manifest tag guard + detector page on the real release APK; reproduce crash on unfixed build",
+        "status": "todo"
+      },
+      {
+        "id": "Q3",
+        "title": "Fix: play-services-base + meta-data; aapt2 check in CI and release.yml",
+        "status": "todo"
+      },
+      {
+        "id": "Q4",
+        "title": "Verify with Play services present, disabled and absent; popup/sign-in flow",
+        "status": "todo"
+      },
+      {
+        "id": "Q5",
+        "title": "Release, verify assets, final state",
+        "status": "todo"
+      }
+    ],
+    "next_steps": [
+      "Q2: add CDP detector test + manifest guard on wip-everbrowse and confirm it fails without the fix"
+    ],
+    "decisions": [
+      "PAT redacted in docs/BUILD_PROMPT_CRASH_FIX.md: the repo is public",
+      "No host front-end pulled: this host does not require one"
+    ],
+    "known_issues": [],
+    "last_session_note": ""
   }
 }

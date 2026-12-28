@@ -160,3 +160,8 @@
 - **P3 (web capabilities)**: Published `docs/WEB_CAPABILITIES.md`. Implemented origin- & gesture-gated bridges for clipboard, Web Share, and Screen Wake Lock; added MIDI/DRM/clipboard-read permissions, `data:`/`blob:` downloads, fullscreen video, autoplay toggle, PiP, HTTP auth, confirmed external links, WebAuthn/PaymentRequest guards (`androidx.webkit` 1.14.0), and `Object.defineProperty(Permissions.prototype, 'query', ...)`. Guest mode persists nothing.
 - **P4 (notifications)**: Aligned `Notification.permission` with Android 13+ `POST_NOTIFICATIONS`, awaited OS dialog before resolving JS promise, made `ServiceWorkerRegistration.showNotification` reject when denied, and kept no fake `PushSubscription`.
 - **Verification**: CI run `52353676456` `unit` job (`testDebugUnitTest` incl. `RoundFourTest` + R8 `assembleRelease`) passed; `DeviceTest`, `BackTest`, and all 4 `Round4WebTest` feature assertions (P5, P1, P2, P3/P4) passed (P2's `singleTask` `ActivityScenario.close()` teardown was fixed afterward).
+
+
+## 2026-12-28 19:07 UTC crash_fix_1 start
+- Victor's report: Chrome_InProcGpuThread, GooglePlayServicesMissingManifestValueException from shape_detection InterfaceRegistrar.bindBarcodeDetectionProvider. The manifest has no com.google.android.gms.version and no GMS dependency.
+- Plan: first reproduce on the unfixed release APK in an emulator (Chrome DevTools protocol; userdebug images expose WebView debugging), then fix, then rerun with Play services present / disabled / absent.
