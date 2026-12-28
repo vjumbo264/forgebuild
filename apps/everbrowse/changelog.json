@@ -1,5 +1,11 @@
 [
   {
+    "version": "22",
+    "items": [
+      "Fixed a crash near the end of Google sign-in, caused by a web page using barcode, face or text detection"
+    ]
+  },
+  {
     "version": "21",
     "items": [
       "Fixed sign-in crashes from renderer kills, popup window closing, and unsafe external/intent redirects",

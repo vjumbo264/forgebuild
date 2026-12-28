@@ -1253,7 +1253,7 @@
       {
         "id": "Q2",
         "title": "Tests: manifest tag guard + detector page on the real release APK; reproduce crash on unfixed build",
-        "status": "todo"
+        "status": "done"
       },
       {
         "id": "Q3",
@@ -1272,11 +1272,13 @@
       }
     ],
     "next_steps": [
-      "Q2: add CDP detector test + manifest guard on wip-everbrowse and confirm it fails without the fix"
+      "Q3/Q4: check CI for the fix commit on wip-everbrowse"
     ],
     "decisions": [
       "PAT redacted in docs/BUILD_PROMPT_CRASH_FIX.md: the repo is public",
-      "No host front-end pulled: this host does not require one"
+      "No host front-end pulled: this host does not require one",
+      "play-services-base 18.11.1: current release, older than 14 days, minSdk 24 <= our 26",
+      "Explicit meta-data kept although play-services-basement also merges it, as Victor asked and so it cannot silently vanish"
     ],
     "known_issues": [],
     "last_session_note": ""

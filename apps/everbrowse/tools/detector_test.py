@@ -85,6 +85,16 @@ if not first:
     finish("app did not start")
 adb("forward", "tcp:9222", f"localabstract:webview_devtools_remote_{first}")
 target = page("example.com")
+# A first launch can show the offline error page for a moment: insist on the real https page.
+for _ in range(30):
+    state = evaluate(target, "location.protocol + '|' + isSecureContext + '|' + document.title + '|' + document.readyState")
+    if state == "https:|true|Example Domain|complete":
+        break
+    evaluate(target, "setTimeout(() => location.replace('https://example.com/'), 100); 1")
+    time.sleep(4)
+    target = page("example.com")
+else:
+    finish(f"test page never loaded: {state}")
 try:
     result = evaluate(target, DETECT)
 except Exception as e:
@@ -116,7 +126,10 @@ if pid() != first or got != "https://example.org signed-in" or any("example.org"
 # Google's own sign-in page must render in this app (no account is used).
 evaluate(page("example.com"), "setTimeout(() => location.href='https://accounts.google.com/', 100); 1")
 google = page("accounts.google.com")
-time.sleep(10)
+for _ in range(20):
+    time.sleep(3)
+    if evaluate(google, "!!document.querySelector('input[type=email]')"):
+        break
 NOTES.append("google page: " + str(evaluate(google, "document.title + ' | email field=' + !!document.querySelector('input[type=email]')"
                                              " + ' | blocked=' + /disallowed_useragent|may not be secure/i.test(document.body.innerText)")))
 if pid() != first:

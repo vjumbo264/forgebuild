@@ -165,3 +165,8 @@
 ## 2026-12-28 19:07 UTC crash_fix_1 start
 - Victor's report: Chrome_InProcGpuThread, GooglePlayServicesMissingManifestValueException from shape_detection InterfaceRegistrar.bindBarcodeDetectionProvider. The manifest has no com.google.android.gms.version and no GMS dependency.
 - Plan: first reproduce on the unfixed release APK in an emulator (Chrome DevTools protocol; userdebug images expose WebView debugging), then fix, then rerun with Play services present / disabled / absent.
+
+## 2026-12-28 19:13 UTC reproduced, then fixing (CI run 52365248831, commit 9bbb56b)
+- Android 35 AOSP image (no Play services), unfixed R8 APK: "result=FAIL: app lost during detect()", then "FATAL EXCEPTION: Chrome_InProcGpuThread ... GooglePlayServicesMissingManifestValueException ... bindBarcodeDetectionProvider". Same as Victor's report. The missing tag crashes even when Play services is absent.
+- Play services disabled run on API 36: no crash even unfixed (detector rejects NotSupportedError). API 36 enabled run tested a non-secure error page (nothing exposed): test now waits for the real https page.
+- Fix: play-services-base 18.11.1 (published 2026-10-14) + explicit meta-data; aapt2 check added to release.yml.

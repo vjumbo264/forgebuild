@@ -87,6 +87,9 @@ dependencies {
     // layer (com.forgebuild.engine.data.CacheFirstStore) — justified engine-level
     // dependency, do not remove even though the starter UI itself is coroutine-free.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // WebView's barcode/face/text detection calls Google Play services through OUR manifest and
+    // resources; this supplies @integer/google_play_services_version (crash_fix_1).
+    implementation("com.google.android.gms:play-services-base:18.11.1")
     // Argon2id for the backup key.
     implementation("org.bouncycastle:bcprov-jdk18on:1.80")
     testImplementation("junit:junit:4.13.2")
