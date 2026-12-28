@@ -1,0 +1,50 @@
+name: "EverBrowse detectors"
+# Shape detection APIs and popup sign-in on the release APK, with and without Play services.
+on:
+  workflow_dispatch:
+  push:
+    branches: [wip-everbrowse]
+    paths: ["apps/everbrowse/app/**", "apps/everbrowse/tools/detector_test.*", "apps/everbrowse/tools/check_apk.sh", ".github/workflows/everbrowse-detectors.yml"]
+permissions:
+  contents: read
+jobs:
+  detectors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 36, target: google_apis }   # Victor's Android 16, Play services present, then disabled
+          - { api: 35, target: default }       # AOSP image: no Play services at all
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: pip install websocket-client==1.8.0
+      - working-directory: apps/everbrowse
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon 2>&1 | tee /tmp/build.log
+      - name: aapt2 check of the release APK
+        working-directory: apps/everbrowse
+        run: |
+          out=$(bash tools/check_apk.sh app/build/outputs/apk/release/app-release*.apk 2>&1) && level=notice || level=error
+          echo "::$level title=aapt2::$(echo "$out" | tr '\n' ' ')"
+      - uses: reactivecircus/android-emulator-runner@v2
+        if: ${{ !cancelled() }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          working-directory: apps/everbrowse
+          script: bash tools/detector_test.sh ${{ matrix.target }}-${{ matrix.api }}
+      - if: failure()
+        working-directory: apps/everbrowse
+        run: bash tools/annotate.sh /tmp/build.log
