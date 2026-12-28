@@ -288,14 +288,7 @@ class Round4WebTest {
                         .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imePx))
                         .setVisible(WindowInsetsCompat.Type.ime(), true)
                         .build()
-                    // Bypass DecorView's system-inset replacement and deliver directly to every ViewCompat listener under contentRoot.
-                    fun deliver(v: View) {
-                        ViewCompat.onApplyWindowInsets(v, insets)
-                        if (v is ViewGroup) {
-                            for (i in 0 until v.childCount) deliver(v.getChildAt(i))
-                        }
-                    }
-                    deliver(contentRoot)
+                    ViewCompat.dispatchApplyWindowInsets(decor, insets)
                     contentRoot.requestLayout()
                 }
                 instrumentation.waitForIdleSync()
@@ -322,13 +315,7 @@ class Round4WebTest {
                         .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 0))
                         .setVisible(WindowInsetsCompat.Type.ime(), false)
                         .build()
-                    fun deliver(v: View) {
-                        ViewCompat.onApplyWindowInsets(v, closed)
-                        if (v is ViewGroup) {
-                            for (i in 0 until v.childCount) deliver(v.getChildAt(i))
-                        }
-                    }
-                    deliver(contentRoot)
+                    ViewCompat.dispatchApplyWindowInsets(decor, closed)
                     contentRoot.requestLayout()
                 }
                 instrumentation.waitForIdleSync()

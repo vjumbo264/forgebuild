@@ -206,6 +206,9 @@ class MainActivity : ComponentActivity() {
     private var httpAuthAsk by mutableStateOf<HttpAuthAsk?>(null)
     private var customView by mutableStateOf<View?>(null)
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    /** Tracks IME/nav bar insets observed directly from the window so bottom bar hiding is immediate on every API level. */
+    private var liveImeBottomPx by mutableIntStateOf(0)
+    private var liveNavBottomPx by mutableIntStateOf(0)
     private val access = SiteAccess(this)
     private var captureUri: Uri? = null
     private var pendingCaptureKind: FileChooserHelper.CaptureKind = FileChooserHelper.CaptureKind.NONE
@@ -405,6 +408,11 @@ class MainActivity : ComponentActivity() {
             pendingCaptureKind = FileChooserHelper.CaptureKind.entries.firstOrNull { it.name == k } ?: FileChooserHelper.CaptureKind.NONE
         }
         enableEdgeToEdge()
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+            liveImeBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            liveNavBottomPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
+        }
         themeChoice = data.settings.theme
         applyTheme(themeChoice)
 
@@ -1737,8 +1745,10 @@ class MainActivity : ComponentActivity() {
         val isLoading = tab?.isLoading == true || (tab?.progress ?: 100) < 100
 
         val density = LocalDensity.current
-        val imeBottomPx = WindowInsets.ime.getBottom(density)
-        val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
+        val composeIme = WindowInsets.ime.getBottom(density)
+        val composeNav = WindowInsets.navigationBars.getBottom(density)
+        val imeBottomPx = if (composeIme > 0) composeIme else liveImeBottomPx
+        val navBarBottomPx = if (composeNav > 0) composeNav else liveNavBottomPx
         val chrome = InsetsLayout.compute(imeBottomPx, navBarBottomPx, editing, customView != null)
         val bottomPadDp = with(density) { chrome.bottomPaddingPx.toDp() }
         Column(
