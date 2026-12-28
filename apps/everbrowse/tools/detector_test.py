@@ -19,7 +19,7 @@ def finish(error=None):
     log = adb("logcat", "-d")
     keys = ("FATAL EXCEPTION", "MissingManifestValue", "shape_detection", "UncaughtExceptionException",
             "BarcodeDetect", "FaceDetect", "Google Play services", "GooglePlayServices")
-    lines = [l[:220] for l in log.splitlines() if any(k in l for k in keys)][:14]
+    lines = [l[:900 if "ManifestValueException:" in l else 220] for l in log.splitlines() if any(k in l for k in keys)][:14]
     body = [f"result={'FAIL: ' + error if error else 'PASS'}"] + NOTES + lines
     text = "%0A".join(x.replace("%", "%25").replace("\n", " ") for x in body)
     print(f"::{'error' if error else 'notice'} title=detectors {LABEL}::{text}", flush=True)
