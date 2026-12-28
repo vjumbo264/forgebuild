@@ -145,3 +145,10 @@
 - Fixed all of the above plus API 29+ `WIFI_MODE_FULL_LOW_LATENCY` in `DownloadService` (commit `5b4ef0f`).
 - Verified in CI: `EverBrowse tests` `unit` job (`testDebugUnitTest` + R8 `assembleRelease`) passed; `EverBrowse screenshots` run `52075551876` passed with all 80 light/dark screenshots saved under `apps/everbrowse/reports/ui/after/`. Measured cold startup: `v19=1672 ms`, `new=902 ms`.
 - Note: `EverBrowse tests` `device` run `52075551927` was still running in the emulator when `everbrowse-v20` was dispatched; verify on-device using `reports/phone_checklist.md`. Also noted from `tour.log`: `live_download` test downloads finish fast enough on localhost that the second duplicate check ran after completion.
+
+
+## 2026-12-28 16:47 UTC fix round 4 start
+- Resumed from `main` `7bf0c2c` (`everbrowse-v20`).
+- Local sandbox has no Java or Android SDK (`which java` empty); builds, unit tests, and emulator tests run in GitHub Actions (`wip-everbrowse`).
+- Pulled `host-frontend/index.html` verbatim as host placeholder.
+- Starting with P5 (Google sign-in crash + sanitized crash logger), then P1, P2, P3, P4, REL.

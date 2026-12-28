@@ -1179,5 +1179,61 @@
     "known_issues": [],
     "release_tag": "everbrowse-v20",
     "last_session_note": "Completed round 3 polish (ConnectionBar crisp start/head dividers without x=0 sliver, Downloads borderless search pill & non-clipped All/Active/Done/Failed chips, Settings group dividers, Profiles Guest avatar, API 29+ Wi-Fi lock). unit + R8 + 80 screenshots passed (commit 5b4ef0f). Saved after screenshots to reports/ui/after/, merged to main, and dispatched everbrowse-v20 release."
+  },
+  "fix_round_4": {
+    "status": "in_progress",
+    "started_at": "2026-12-28T16:47:59Z",
+    "branch": "wip-everbrowse",
+    "base_commit": "7bf0c2c",
+    "previous_release": "everbrowse-v20",
+    "queue": [
+      {
+        "id": "P5",
+        "title": "Crash at the end of Google sign-in",
+        "status": "in_progress",
+        "notes": "Highest priority. Audit redirects/intent/custom schemes, window.close/onCloseWindow lifecycle, popup profile matching, window.opener, onRenderProcessGone, activity recreation with no profile. Add sanitized local crash logger + Copy last crash report in Settings."
+      },
+      {
+        "id": "P1",
+        "title": "Multiple file attachments",
+        "status": "pending",
+        "notes": "Audit onShowFileChooser for MODE_OPEN_MULTIPLE, clipData vs data, accept types, capture (camera/mic), directory selection, single callback invocation, cancel/reattach, activity recreation."
+      },
+      {
+        "id": "P2",
+        "title": "Keyboard covers the bottom of the page",
+        "status": "pending",
+        "notes": "Audit windowSoftInputMode, IME insets, bottom bar visibility/padding, edge-to-edge, gesture/3-button nav, portrait/landscape, fullscreen, and in-app text fields."
+      },
+      {
+        "id": "P3",
+        "title": "Web permissions and capabilities matrix + implementation",
+        "status": "pending",
+        "notes": "Write docs/WEB_CAPABILITIES.md first, then implement every feasible capability with per-site Allow/Block, guest non-persistence, runtime permissions, secure origin-gated bridges, and settings UI."
+      },
+      {
+        "id": "P4",
+        "title": "Notifications verification and fixes",
+        "status": "pending",
+        "notes": "Verify round_2 G8 / round_3 P2 notification fixes against P3 test page; ensure JS permission matches stored grant, POST_NOTIFICATIONS handling, ServiceWorkerRegistration.showNotification feasibility, no fake PushSubscription."
+      },
+      {
+        "id": "REL",
+        "title": "Build, verify, and publish universal + per-ABI release",
+        "status": "pending",
+        "notes": "Same applicationId & signing keystore, higher versionCode, new unique tag, universal + per-ABI APKs."
+      }
+    ],
+    "next_steps": [
+      "Inspect MainActivity.kt, BrowserTab.kt, LiveWebView.kt, SiteAccess.kt, PageFeatures.kt, SettingsScreen.kt, WebProfiles.kt",
+      "Diagnose and fix P5 (Google sign-in crash + sanitized crash logger)"
+    ],
+    "decisions": [
+      "Local sandbox has no Java/Android SDK; build, unit tests, and emulator tests run in GitHub Actions on wip-everbrowse.",
+      "Redacted GITHUB_PAT before saving docs/BUILD_PROMPT_ROUND4.md.",
+      "Used prebuilt host-frontend/index.html verbatim for the host front-end."
+    ],
+    "known_issues": [],
+    "last_session_note": "Round 4 started from main 7bf0c2c (everbrowse-v20). Added fix_round_4 queue and redacted BUILD_PROMPT_ROUND4.md."
   }
 }
