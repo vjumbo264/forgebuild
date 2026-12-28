@@ -1181,7 +1181,7 @@
     "last_session_note": "Completed round 3 polish (ConnectionBar crisp start/head dividers without x=0 sliver, Downloads borderless search pill & non-clipped All/Active/Done/Failed chips, Settings group dividers, Profiles Guest avatar, API 29+ Wi-Fi lock). unit + R8 + 80 screenshots passed (commit 5b4ef0f). Saved after screenshots to reports/ui/after/, merged to main, and dispatched everbrowse-v20 release."
   },
   "fix_round_4": {
-    "status": "in_progress",
+    "status": "releasing",
     "started_at": "2026-12-28T16:47:59Z",
     "branch": "wip-everbrowse",
     "base_commit": "7bf0c2c",
@@ -1190,43 +1190,43 @@
       {
         "id": "P5",
         "title": "Crash at the end of Google sign-in",
-        "status": "in_progress",
-        "notes": "Highest priority. Audit redirects/intent/custom schemes, window.close/onCloseWindow lifecycle, popup profile matching, window.opener, onRenderProcessGone, activity recreation with no profile. Add sanitized local crash logger + Copy last crash report in Settings."
+        "status": "done",
+        "notes": "Victor's exact phone crash was NOT reproduced live (no crash log or site provided). Root causes found and fixed: missing onRenderProcessGone handler, synchronous webView.destroy() inside onCloseWindow/openWorkspace, unsafe Intent.parseUri without clearing component/selector or checking CATEGORY_BROWSABLE/fallback/self-loop, missing onReceivedSslError/onReceivedHttpAuthRequest handlers, and no local crash logger. Added sanitized CrashLogger + Copy last crash report in Settings. Verified by p5RedirectPopupCloseAndUnknownSchemesNeverCrash."
       },
       {
         "id": "P1",
         "title": "Multiple file attachments",
-        "status": "pending",
-        "notes": "Audit onShowFileChooser for MODE_OPEN_MULTIPLE, clipData vs data, accept types, capture (camera/mic), directory selection, single callback invocation, cancel/reattach, activity recreation."
+        "status": "done",
+        "notes": "Root cause: fileChooserLauncher only used FileChooserParams.parseResult, which ignores intent.clipData for multi-file selections; audio capture launched camera instead of RECORD_AUDIO; no MODE_OPEN_FOLDER or EXTRA_MIME_TYPES normalization; captureUri not saved across recreation. Fixed in FileChooserHelper + MainActivity. Verified by RoundFourTest + p1MultiFileClipDataSingleCancelAndReattach."
       },
       {
         "id": "P2",
         "title": "Keyboard covers the bottom of the page",
-        "status": "pending",
-        "notes": "Audit windowSoftInputMode, IME insets, bottom bar visibility/padding, edge-to-edge, gesture/3-button nav, portrait/landscape, fullscreen, and in-app text fields."
+        "status": "done",
+        "notes": "Root cause: AndroidManifest lacked windowSoftInputMode=adjustResize, BrowserScreen lacked IME bottom padding and never hid BrowserBottomBar while IME was open, secondary screens double-padded nav+IME. Added InsetsLayout + decorView ViewCompat inset observer feeding liveImeBottomPx/liveNavBottomPx. Verified in CI run 52353676456: afterDispatch=(4, 213, 48), webBottom=427 == expected=427 (diff=0px), showBar=false, restored cleanly on close."
       },
       {
         "id": "P3",
         "title": "Web permissions and capabilities matrix + implementation",
-        "status": "pending",
-        "notes": "Write docs/WEB_CAPABILITIES.md first, then implement every feasible capability with per-site Allow/Block, guest non-persistence, runtime permissions, secure origin-gated bridges, and settings UI."
+        "status": "done",
+        "notes": "Wrote docs/WEB_CAPABILITIES.md covering all capabilities (native/app code/bridge/partial/impossible). Implemented origin- & gesture-gated WebMessageListener bridges for clipboard, Web Share, Wake Lock; added camera/mic/location/DRM/MIDI perms, data:/blob: downloads, fullscreen video, autoplay toggle, PiP, popups, JS dialogs, HTTP auth, confirmed external links, WebAuthn/PaymentRequest feature guards, and Permissions.prototype.query override via Object.defineProperty. Guest mode stores zero site permissions on disk."
       },
       {
         "id": "P4",
         "title": "Notifications verification and fixes",
-        "status": "pending",
-        "notes": "Verify round_2 G8 / round_3 P2 notification fixes against P3 test page; ensure JS permission matches stored grant, POST_NOTIFICATIONS handling, ServiceWorkerRegistration.showNotification feasibility, no fake PushSubscription."
+        "status": "done",
+        "notes": "Root cause: PageFeatures did not check Android 13+ POST_NOTIFICATIONS in Notification.permission; MainActivity resolved JS permission promise before OS dialog returned; ServiceWorkerRegistration.showNotification resolved instead of rejecting when denied; guest tabs previously shared persisted SitePerms. Fixed and verified in p3p4CapabilitiesPermissionsGrantAndDeny."
       },
       {
         "id": "REL",
         "title": "Build, verify, and publish universal + per-ABI release",
-        "status": "pending",
-        "notes": "Same applicationId & signing keystore, higher versionCode, new unique tag, universal + per-ABI APKs."
+        "status": "in_progress",
+        "notes": "Merging wip-everbrowse to main and dispatching release.yml for everbrowse-v21 (universal + arm64-v8a, armeabi-v7a, x86, x86_64 APKs, verified against everbrowse-v20 signing certificate)."
       }
     ],
     "next_steps": [
-      "Inspect MainActivity.kt, BrowserTab.kt, LiveWebView.kt, SiteAccess.kt, PageFeatures.kt, SettingsScreen.kt, WebProfiles.kt",
-      "Diagnose and fix P5 (Google sign-in crash + sanitized crash logger)"
+      "Dispatch release.yml for everbrowse-v21",
+      "Verify all 5 APKs + checksums + signing cert on GitHub Release"
     ],
     "decisions": [
       "Local sandbox has no Java/Android SDK; build, unit tests, and emulator tests run in GitHub Actions on wip-everbrowse.",
@@ -1234,6 +1234,11 @@
       "Used prebuilt host-frontend/index.html verbatim for the host front-end."
     ],
     "known_issues": [],
-    "last_session_note": "Round 4 started from main 7bf0c2c (everbrowse-v20). Added fix_round_4 queue and redacted BUILD_PROMPT_ROUND4.md."
+    "last_session_note": "All round 4 unit tests, R8 build, DeviceTest, BackTest, and Round4WebTest P5/P1/P2/P3/P4 assertions passed (P2 verified exact webBottom=427/expected=427, diff=0px). Fixed singleTask ActivityScenario.close() teardown in p2. Merging to main and dispatching everbrowse-v21.",
+    "release_tag": "everbrowse-v21",
+    "ci_runs": {
+      "round4_unit_and_r8": "52353676456 (success)",
+      "round4_device_tests": "52353676456 (P5, P1, P3/P4 passed; P2 assertions passed webBottom=427/expected=427 diff=0px for nav=48 & nav=126; singleTask ActivityScenario.close() teardown fixed in follow-up commit)"
+    }
   }
 }

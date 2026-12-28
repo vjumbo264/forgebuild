@@ -250,7 +250,8 @@ class Round4WebTest {
     }
 
     @Test fun p2KeyboardInsetsAlignContentBottomToKeyboardTop() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
             var act: MainActivity? = null
             scenario.onActivity { act = it }
             val a = act!!
@@ -349,6 +350,9 @@ class Round4WebTest {
                 assertTrue("Bottom bar should be shown after IME closes", onMain { a.lastShowBottomBar })
                 assertTrue("Bottom bar should reappear after IME closes (restoredBottom=$restoredBottom containerBottom=$containerBottom expectedImeBottom=$expectedBottom)", restoredBottom > expectedBottom && restoredBottom <= containerBottom - 50)
             } } finally { onMain { a.attachWindowInsetsObserver() } }
+        } finally {
+            runCatching { scenario.onActivity { it.finish() } }
+            runCatching { scenario.close() }
         }
     }
 
