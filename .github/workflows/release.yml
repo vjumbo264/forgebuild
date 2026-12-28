@@ -148,6 +148,10 @@ jobs:
           fi
           echo "apksigner verification PASSED successfully!"
 
+      - name: Verify Play services tag in the release APKs (EverBrowse)
+        if: github.event.inputs.app_path == 'apps/everbrowse'
+        run: bash "$APP_PATH/tools/check_apk.sh" "$APP_PATH"/app/build/outputs/apk/release/app-*-release.apk
+
       - name: Write app manifest (metadata)
         run: |
           PKG=$(grep -oP 'applicationId = "\K[^"]+' "$APP_PATH/app/build.gradle.kts")

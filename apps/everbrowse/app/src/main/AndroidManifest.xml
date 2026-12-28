@@ -60,6 +60,12 @@
         android:requestLegacyExternalStorage="true"
         tools:targetApi="34">
 
+        <!-- Required by WebView's shape detection (BarcodeDetector etc.). Without it a page that
+             calls detect() kills the app, with or without Play services on the phone. -->
+        <meta-data
+            android:name="com.google.android.gms.version"
+            android:value="@integer/google_play_services_version" />
+
         <activity
             android:hardwareAccelerated="true"
             android:name=".MainActivity"

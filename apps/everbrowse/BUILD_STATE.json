@@ -1253,12 +1253,12 @@
       {
         "id": "Q2",
         "title": "Tests: manifest tag guard + detector page on the real release APK; reproduce crash on unfixed build",
-        "status": "todo"
+        "status": "done"
       },
       {
         "id": "Q3",
         "title": "Fix: play-services-base + meta-data; aapt2 check in CI and release.yml",
-        "status": "todo"
+        "status": "done"
       },
       {
         "id": "Q4",
@@ -1272,13 +1272,18 @@
       }
     ],
     "next_steps": [
-      "Q2: add CDP detector test + manifest guard on wip-everbrowse and confirm it fails without the fix"
+      "Q4: CI for the ShapeDetectionPolicy commit, all three emulator setups and device tests"
     ],
     "decisions": [
       "PAT redacted in docs/BUILD_PROMPT_CRASH_FIX.md: the repo is public",
-      "No host front-end pulled: this host does not require one"
+      "No host front-end pulled: this host does not require one",
+      "play-services-base 18.11.1: current release, older than 14 days, minSdk 24 <= our 26",
+      "Explicit meta-data kept although play-services-basement also merges it, as Victor asked and so it cannot silently vanish",
+      "Hide shape detection on non-Google WebViews: AOSP WebView expects 241204000, Google 12451000"
     ],
-    "known_issues": [],
+    "known_issues": [
+      "On a non-Google WebView, a page calling a detector inside a web worker could still crash: document-start scripts do not reach workers"
+    ],
     "last_session_note": ""
   }
 }

@@ -165,3 +165,16 @@
 ## 2026-12-28 19:07 UTC crash_fix_1 start
 - Victor's report: Chrome_InProcGpuThread, GooglePlayServicesMissingManifestValueException from shape_detection InterfaceRegistrar.bindBarcodeDetectionProvider. The manifest has no com.google.android.gms.version and no GMS dependency.
 - Plan: first reproduce on the unfixed release APK in an emulator (Chrome DevTools protocol; userdebug images expose WebView debugging), then fix, then rerun with Play services present / disabled / absent.
+
+## 2026-12-28 19:13 UTC reproduced, then fixing (CI run 52365248831, commit 9bbb56b)
+- Android 35 AOSP image (no Play services), unfixed R8 APK: "result=FAIL: app lost during detect()", then "FATAL EXCEPTION: Chrome_InProcGpuThread ... GooglePlayServicesMissingManifestValueException ... bindBarcodeDetectionProvider". Same as Victor's report. The missing tag crashes even when Play services is absent.
+- Play services disabled run on API 36: no crash even unfixed (detector rejects NotSupportedError). API 36 enabled run tested a non-secure error page (nothing exposed): test now waits for the real https page.
+- Fix: play-services-base 18.11.1 (published 2026-10-14) + explicit meta-data; aapt2 check added to release.yml.
+
+## 2026-12-28 19:22 UTC build error after adding play-services-base (run 52366176316)
+- lintVitalRelease: "Upgrade Fragment version to at least 1.3.0. [InvalidFragmentVersionForActivityResult]" (transitive fragment 1.1.0). Pinned androidx.fragment:fragment:1.8.9 instead of suppressing lint.
+
+## 2026-12-28 20:04 UTC AOSP WebView expects a different value (run 52369473129)
+- com.android.webview 124 on the no-GMS image: "GooglePlayServicesIncorrectManifestValueException ... Expected 241204000 but found 12451000". Google WebView 133 accepts 12451000 (GMS on and disabled: PASS).
+- No single static value serves both. Rejected: proxying PackageManager through hidden APIs (fragile). Chosen: keep 12451000 and delete BarcodeDetector/FaceDetector/TextDetector at document start unless the provider is Google's.
+- Limit: document-start scripts do not run inside web workers.
