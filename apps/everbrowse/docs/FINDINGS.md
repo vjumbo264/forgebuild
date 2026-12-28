@@ -173,3 +173,8 @@
 
 ## 2026-12-28 19:22 UTC build error after adding play-services-base (run 52366176316)
 - lintVitalRelease: "Upgrade Fragment version to at least 1.3.0. [InvalidFragmentVersionForActivityResult]" (transitive fragment 1.1.0). Pinned androidx.fragment:fragment:1.8.9 instead of suppressing lint.
+
+## 2026-12-28 20:04 UTC AOSP WebView expects a different value (run 52369473129)
+- com.android.webview 124 on the no-GMS image: "GooglePlayServicesIncorrectManifestValueException ... Expected 241204000 but found 12451000". Google WebView 133 accepts 12451000 (GMS on and disabled: PASS).
+- No single static value serves both. Rejected: proxying PackageManager through hidden APIs (fragile). Chosen: keep 12451000 and delete BarcodeDetector/FaceDetector/TextDetector at document start unless the provider is Google's.
+- Limit: document-start scripts do not run inside web workers.

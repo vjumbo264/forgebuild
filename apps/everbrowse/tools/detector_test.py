@@ -104,8 +104,9 @@ NOTES.append("detect " + json.dumps(result))
 time.sleep(8)
 if pid() != first:
     finish(f"app process died after detect(): pid {first} -> {pid()!r}")
-if not result or result.get("BarcodeDetector") == "not exposed":
-    finish("BarcodeDetector not exposed, nothing was exercised")
+google = "com.google.android.webview" in NOTES[0]
+if not result or (result.get("BarcodeDetector") == "not exposed") == google:
+    finish("expected BarcodeDetector exposed on Google's WebView and hidden elsewhere")
 
 # The shape of an OAuth popup: open another origin, it posts back to its opener and closes itself.
 try:
@@ -125,13 +126,15 @@ if pid() != first or got != "https://example.org signed-in" or any("example.org"
 
 # Google's own sign-in page must render in this app (no account is used).
 evaluate(page("example.com"), "setTimeout(() => location.href='https://accounts.google.com/', 100); 1")
-google = page("accounts.google.com")
+signin = page("accounts.google.com")
 for _ in range(20):
     time.sleep(3)
-    if evaluate(google, "!!document.querySelector('input[type=email]')"):
+    if evaluate(signin, "!!document.querySelector('input[type=email]')"):
         break
-NOTES.append("google page: " + str(evaluate(google, "document.title + ' | email field=' + !!document.querySelector('input[type=email]')"
+NOTES.append("google page: " + str(evaluate(signin, "document.title + ' | email field=' + !!document.querySelector('input[type=email]')"
                                              " + ' | blocked=' + /disallowed_useragent|may not be secure/i.test(document.body.innerText)")))
+NOTES.append("google inputs: " + str(evaluate(signin, "location.pathname + ' ' + [...document.querySelectorAll('input')]"
+                                              ".map(i => i.type + '#' + i.id).join(',')")))
 if pid() != first:
     finish("app died on the Google sign-in page")
 finish()

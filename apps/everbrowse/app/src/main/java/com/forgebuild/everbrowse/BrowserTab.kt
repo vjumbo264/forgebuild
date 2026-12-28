@@ -176,6 +176,16 @@ class BrowserTab(
         }
 
         addJavascriptInterface(bridge, "EverBrowseBlobBridge")
+
+        // crash_fix_1: see ShapeDetectionPolicy.
+        runCatching {
+            val provider = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(context)?.packageName
+            if (!com.forgebuild.everbrowse.core.ShapeDetectionPolicy.isSafe(provider) &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                    this, com.forgebuild.everbrowse.core.ShapeDetectionPolicy.HIDE_SCRIPT, setOf("*"))
+            }
+        }
     }
 
     fun setAutoplay(enabled: Boolean) {
