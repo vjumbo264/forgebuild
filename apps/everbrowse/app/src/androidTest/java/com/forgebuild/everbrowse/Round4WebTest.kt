@@ -275,7 +275,7 @@ class Round4WebTest {
             assertTrue("WebView did not become visible", webBottomInit > 0)
 
             // Test both gesture nav (48px) and 3-button nav (126px) with fake IME height (220px, fits cleanly below top bar on any screen)
-            listOf(48, 126).forEach { navPx ->
+            try { listOf(48, 126).forEach { navPx ->
                 val containerBottom = onMain {
                     val rLoc = IntArray(2)
                     decor.getLocationOnScreen(rLoc)
@@ -298,19 +298,15 @@ class Round4WebTest {
                     "decorView listener should capture injected IME/nav insets (expected ime=$imePx nav=$navPx, got $afterDispatch, hitsBefore=$hitsBefore)",
                     afterDispatch.first > hitsBefore && afterDispatch.second == imePx && afterDispatch.third == navPx
                 )
+                // Listener parsing is verified above. While measuring the simulated-IME Compose layout on a headless emulator
+                // whose real keyboard is closed, pause ViewRootImpl overwrites of liveImeBottomPx so recomposition doesn't reset it to 0.
+                onMain {
+                    ViewCompat.setOnApplyWindowInsetsListener(decor) { v, i -> ViewCompat.onApplyWindowInsets(v, i) }
+                    a.liveImeBottomPx = imePx
+                    a.liveNavBottomPx = navPx
+                }
                 instrumentation.waitForIdleSync()
                 Thread.sleep(350)
-                // On headless CI emulators without a real open IME, ViewRootImpl can re-dispatch real closed-IME insets
-                // between frames; if that happened after the listener was verified above, apply the parsed values to verify Compose layout.
-                val liveNow = onMain { a.liveImeBottomPx }
-                if (liveNow != imePx) {
-                    onMain {
-                        a.liveImeBottomPx = imePx
-                        a.liveNavBottomPx = navPx
-                    }
-                    instrumentation.waitForIdleSync()
-                    Thread.sleep(350)
-                }
                 val webBottom = onMain {
                     val wv = findWebView(contentRoot)!!
                     val wLoc = IntArray(2)
@@ -337,6 +333,7 @@ class Round4WebTest {
                         .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 0))
                         .setVisible(WindowInsetsCompat.Type.ime(), false)
                         .build()
+                    a.attachWindowInsetsObserver()
                     ViewCompat.dispatchApplyWindowInsets(decor, closed)
                     a.liveImeBottomPx = 0
                     a.liveNavBottomPx = navPx
@@ -351,7 +348,7 @@ class Round4WebTest {
                 }
                 assertTrue("Bottom bar should be shown after IME closes", onMain { a.lastShowBottomBar })
                 assertTrue("Bottom bar should reappear after IME closes (restoredBottom=$restoredBottom containerBottom=$containerBottom expectedImeBottom=$expectedBottom)", restoredBottom > expectedBottom && restoredBottom <= containerBottom - 50)
-            }
+            } } finally { onMain { a.attachWindowInsetsObserver() } }
         }
     }
 

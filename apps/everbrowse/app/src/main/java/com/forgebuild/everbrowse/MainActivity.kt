@@ -314,6 +314,15 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Sets the app's night mode, which WebView reports to sites as prefers-color-scheme. */
+    internal fun attachWindowInsetsObserver() {
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+            imeListenerHits++
+            liveImeBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            liveNavBottomPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
+        }
+    }
+
     private fun applyTheme(choice: ThemeChoice) {
         if (Build.VERSION.SDK_INT >= 31) {
             getSystemService(UiModeManager::class.java).setApplicationNightMode(
@@ -412,12 +421,7 @@ class MainActivity : ComponentActivity() {
             pendingCaptureKind = FileChooserHelper.CaptureKind.entries.firstOrNull { it.name == k } ?: FileChooserHelper.CaptureKind.NONE
         }
         enableEdgeToEdge()
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
-            imeListenerHits++
-            liveImeBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            liveNavBottomPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
-        }
+        attachWindowInsetsObserver()
         themeChoice = data.settings.theme
         applyTheme(themeChoice)
 
