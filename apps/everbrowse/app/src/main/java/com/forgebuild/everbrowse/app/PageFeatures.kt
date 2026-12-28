@@ -338,8 +338,8 @@ object PageFeatures {
             val allowed = allowedOrigin(view, sourceOrigin, mainFrame) != null
             val id = m.optString("id")
             val isGuest = tab.profileId == null
-            fun answer(state: String) = runCatching {
-                reply.postMessage(JSONObject().put("type", "answer").put("id", id).put("state", state).toString())
+            fun answer(state: String) {
+                runCatching { reply.postMessage(JSONObject().put("type", "answer").put("id", id).put("state", state).toString()) }
             }
             val key = origin + " " + m.optString("tag").ifEmpty { id }
             when (m.optString("type")) {
@@ -380,8 +380,8 @@ object PageFeatures {
             if (tab.isDestroyed) return@addWebMessageListener
             val m = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@addWebMessageListener
             val id = m.optString("id")
-            fun send(ok: Boolean, text: String = "", error: String = "", name: String = "NotAllowedError") = runCatching {
-                reply.postMessage(JSONObject().put("id", id).put("ok", ok).put("text", text).put("error", error).put("name", name).toString())
+            fun send(ok: Boolean, text: String = "", error: String = "", name: String = "NotAllowedError") {
+                runCatching { reply.postMessage(JSONObject().put("id", id).put("ok", ok).put("text", text).put("error", error).put("name", name).toString()) }
             }
             val origin = allowedOrigin(view, sourceOrigin, mainFrame)
                 ?: return@addWebMessageListener send(false, error = "Clipboard requires a secure origin and matching frame")
@@ -417,8 +417,8 @@ object PageFeatures {
             if (tab.isDestroyed) return@addWebMessageListener
             val m = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@addWebMessageListener
             val id = m.optString("id")
-            fun send(ok: Boolean, error: String = "", name: String = "AbortError") = runCatching {
-                reply.postMessage(JSONObject().put("id", id).put("ok", ok).put("error", error).put("name", name).toString())
+            fun send(ok: Boolean, error: String = "", name: String = "AbortError") {
+                runCatching { reply.postMessage(JSONObject().put("id", id).put("ok", ok).put("error", error).put("name", name).toString()) }
             }
             if (allowedOrigin(view, sourceOrigin, mainFrame) == null) {
                 return@addWebMessageListener send(false, "Share requires a secure origin", "NotAllowedError")
@@ -441,8 +441,8 @@ object PageFeatures {
             if (tab.isDestroyed) return@addWebMessageListener
             val m = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@addWebMessageListener
             val id = m.optString("id")
-            fun send(ok: Boolean, error: String = "") = runCatching {
-                reply.postMessage(JSONObject().put("id", id).put("ok", ok).put("error", error).toString())
+            fun send(ok: Boolean, error: String = "") {
+                runCatching { reply.postMessage(JSONObject().put("id", id).put("ok", ok).put("error", error).toString()) }
             }
             if (allowedOrigin(view, sourceOrigin, mainFrame) == null) {
                 return@addWebMessageListener send(false, "Wake Lock requires a secure origin")

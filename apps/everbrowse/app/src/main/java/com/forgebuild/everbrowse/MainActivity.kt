@@ -105,6 +105,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -415,8 +416,7 @@ class MainActivity : ComponentActivity() {
         Ads.start(this)
         PageFeatures.ask = { tab, origin, kind, answer -> asks.add(Ask(origin, kind, tab.profileId == null, answer)) }
         PageFeatures.share = { title, text, url ->
-            val body = listOfNotNull(text, url).joinToString("
-").ifBlank { title.orEmpty() }
+            val body = listOfNotNull(text, url).joinToString("\n").ifBlank { title.orEmpty() }
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)

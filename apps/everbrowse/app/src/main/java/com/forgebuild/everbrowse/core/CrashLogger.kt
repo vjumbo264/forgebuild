@@ -15,12 +15,11 @@ import java.util.TimeZone
  */
 object CrashLogger {
     private val URL_QUERY_OR_FRAGMENT = Regex("""(https?://[^\s?#"'<>]+|content://[^\s?#"'<>]+|[a-zA-Z][a-zA-Z0-9+.-]*://[^\s?#"'<>]+)[?#][^\s"'<>,)]+""")
-    private val AUTH_HEADER = Regex("""(?i)(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+""")
-    private val SECRET_PARAM = Regex("""(?i)(access_token|id_token|refresh_token|auth_token|token|code|state|nonce|client_secret|password|passwd|session|sessionid|cookie|set-cookie|sapisid|hsid|ssid|sid|apisid|key|api_key|apikey)=[^\s&;,"')]+""")
-    private val COOKIE_HEADER = Regex("""(?i)(Cookie|Set-Cookie)\s*:\s*[^
-]+""")
+    private val AUTH_HEADER = Regex("""(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+""")
+    private val SECRET_PARAM = Regex("""(?i)\b(access_token|id_token|refresh_token|auth_token|token|code|state|nonce|client_secret|password|passwd|session|sessionid|cookie|set-cookie|sapisid|hsid|ssid|sid|apisid|key|api_key|apikey)=[^\s&;,"')]+""")
+    private val COOKIE_HEADER = Regex("""(?i)\b(Cookie|Set-Cookie)\s*:\s*[^\r\n]+""")
     private val EMAIL = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
-    private val PROFILE_ID = Regex("""p_[0-9a-fA-F]{16,}""")
+    private val PROFILE_ID = Regex("""\bp_[0-9a-fA-F]{16,}\b""")
 
     private const val MAX_BYTES = 32_768
 
@@ -52,24 +51,18 @@ object CrashLogger {
         out = SECRET_PARAM.replace(out) { "${it.groupValues[1]}=<redacted>" }
         out = EMAIL.replace(out, "<email>")
         out = PROFILE_ID.replace(out, "p_<id>")
-        return if (out.length > MAX_BYTES) out.take(MAX_BYTES) + "
-...(truncated)" else out
+        return if (out.length > MAX_BYTES) out.take(MAX_BYTES) + "\n...(truncated)" else out
     }
 
     fun formatThrowable(kind: String, threadName: String, throwable: Throwable, meta: String = "", nowMs: Long = System.currentTimeMillis()): String {
         val sw = StringWriter()
         throwable.printStackTrace(PrintWriter(sw))
         return buildString {
-            append("EverBrowse ").append(kind).append(" report
-")
-            append("Time: ").append(timestamp(nowMs)).append('
-')
-            if (meta.isNotBlank()) append(meta.trimEnd()).append('
-')
-            append("Thread: ").append(threadName).append('
-')
-            append(sanitize(sw.toString()).trimEnd()).append('
-')
+            append("EverBrowse ").append(kind).append(" report\n")
+            append("Time: ").append(timestamp(nowMs)).append('\n')
+            if (meta.isNotBlank()) append(meta.trimEnd()).append('\n')
+            append("Thread: ").append(threadName).append('\n')
+            append(sanitize(sw.toString()).trimEnd()).append('\n')
         }
     }
 
@@ -81,13 +74,10 @@ object CrashLogger {
 
     fun recordEvent(category: String, detail: String) {
         val target = eventFile ?: return
-        val line = "${timestamp(System.currentTimeMillis())} [$category] ${sanitize(detail).replace('
-', ' ').take(400)}"
+        val line = "${timestamp(System.currentTimeMillis())} [$category] ${sanitize(detail).replace('\n', ' ').take(400)}"
         runCatching {
             val prev = if (target.isFile) target.readLines().takeLast(29) else emptyList()
-            AtomicFiles.writeText(target, (prev + line).joinToString("
-") + "
-")
+            AtomicFiles.writeText(target, (prev + line).joinToString("\n") + "\n")
         }
     }
 
@@ -95,15 +85,9 @@ object CrashLogger {
         val crash = reportFile?.takeIf { it.isFile }?.readText()?.trim().orEmpty()
         val events = eventFile?.takeIf { it.isFile }?.readText()?.trim().orEmpty()
         return when {
-            crash.isNotEmpty() && events.isNotEmpty() -> "$crash
-
-Recent WebView events:
-$events"
+            crash.isNotEmpty() && events.isNotEmpty() -> "$crash\n\nRecent WebView events:\n$events"
             crash.isNotEmpty() -> crash
-            events.isNotEmpty() -> "No fatal crash recorded.
-
-Recent WebView events:
-$events"
+            events.isNotEmpty() -> "No fatal crash recorded.\n\nRecent WebView events:\n$events"
             else -> null
         }
     }
