@@ -288,17 +288,18 @@ class Round4WebTest {
                         .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imePx))
                         .setVisible(WindowInsetsCompat.Type.ime(), true)
                         .build()
-                    // Dispatch to decorView and AndroidComposeView so WindowInsets.ime updates immediately.
-                    ViewCompat.dispatchApplyWindowInsets(decor, insets)
-                    val compose = contentRoot.getChildAt(0)
-                    if (compose != null) {
-                        ViewCompat.dispatchApplyWindowInsets(compose, insets)
-                        if (compose is ViewGroup && compose.childCount > 0) {
-                            ViewCompat.dispatchApplyWindowInsets(compose.getChildAt(0), insets)
+                    // Bypass DecorView's system-inset replacement and deliver directly to every ViewCompat listener under contentRoot.
+                    fun deliver(v: View) {
+                        ViewCompat.onApplyWindowInsets(v, insets)
+                        if (v is ViewGroup) {
+                            for (i in 0 until v.childCount) deliver(v.getChildAt(i))
                         }
                     }
+                    deliver(contentRoot)
+                    contentRoot.requestLayout()
                 }
-                Thread.sleep(300)
+                instrumentation.waitForIdleSync()
+                Thread.sleep(400)
                 val webBottom = onMain {
                     val wv = findWebView(contentRoot)!!
                     val wLoc = IntArray(2)
@@ -306,6 +307,9 @@ class Round4WebTest {
                     wLoc[1] + wv.height
                 }
                 val expectedBottom = containerBottom - imePx
+                // Also log AndroidComposeView root insets for clarity
+                val rootIme = onMain { ViewCompat.getRootWindowInsets(contentRoot)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: -1 }
+                android.util.Log.i("EVTEST", "IME rootIme=$rootIme decorH=${decor.height} nav=$navPx ime=$imePx webBottom=$webBottom containerBottom=$containerBottom expected=$expectedBottom")
                 android.util.Log.i("EVTEST", "IME nav=$navPx ime=$imePx webBottom=$webBottom containerBottom=$containerBottom expected=$expectedBottom")
                 val diff = kotlin.math.abs(webBottom - expectedBottom)
                 assertTrue("Expected webBottom=$expectedBottom (containerBottom=$containerBottom - ime=$imePx) for nav=$navPx, got $webBottom (diff=$diff)", diff <= 2)
@@ -318,11 +322,17 @@ class Round4WebTest {
                         .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 0))
                         .setVisible(WindowInsetsCompat.Type.ime(), false)
                         .build()
-                    ViewCompat.dispatchApplyWindowInsets(decor, closed)
-                    val compose = contentRoot.getChildAt(0)
-                    if (compose != null) ViewCompat.dispatchApplyWindowInsets(compose, closed)
+                    fun deliver(v: View) {
+                        ViewCompat.onApplyWindowInsets(v, closed)
+                        if (v is ViewGroup) {
+                            for (i in 0 until v.childCount) deliver(v.getChildAt(i))
+                        }
+                    }
+                    deliver(contentRoot)
+                    contentRoot.requestLayout()
                 }
-                Thread.sleep(300)
+                instrumentation.waitForIdleSync()
+                Thread.sleep(400)
                 val restoredBottom = onMain {
                     val wv = findWebView(contentRoot)!!
                     val wLoc = IntArray(2)
