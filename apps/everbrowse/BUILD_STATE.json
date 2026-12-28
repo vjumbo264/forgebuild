@@ -3,7 +3,7 @@
   "app_name": "EverBrowse",
   "package": "com.forgebuild.everbrowse",
   "build_complete": true,
-  "current_release": "everbrowse-v19",
+  "current_release": "everbrowse-v22",
   "updated_by": "operator prompt #19 — Long-press web context menu, theme-aware site dark mode, blob downloads, retry duplicate fix, home-back navigation",
   "notes": "Operator instruction #8 received: Replace app icon with modern high-quality icon, and fix keyboard cursor visibility in dark mode and light mode. Seeding tasks t33-t37.",
   "tasks": [
@@ -1242,7 +1242,7 @@
     "release_url": "https://github.com/vjumbo264/forgebuild/releases/tag/everbrowse-v21"
   },
   "crash_fix_1": {
-    "status": "in_progress",
+    "status": "completed",
     "started_at": "2026-12-28T19:07:24Z",
     "queue": [
       {
@@ -1263,17 +1263,15 @@
       {
         "id": "Q4",
         "title": "Verify with Play services present, disabled and absent; popup/sign-in flow",
-        "status": "todo"
+        "status": "done"
       },
       {
         "id": "Q5",
         "title": "Release, verify assets, final state",
-        "status": "todo"
+        "status": "done"
       }
     ],
-    "next_steps": [
-      "Q4: CI for the ShapeDetectionPolicy commit, all three emulator setups and device tests"
-    ],
+    "next_steps": [],
     "decisions": [
       "PAT redacted in docs/BUILD_PROMPT_CRASH_FIX.md: the repo is public",
       "No host front-end pulled: this host does not require one",
@@ -1282,8 +1280,9 @@
       "Hide shape detection on non-Google WebViews: AOSP WebView expects 241204000, Google 12451000"
     ],
     "known_issues": [
-      "On a non-Google WebView, a page calling a detector inside a web worker could still crash: document-start scripts do not reach workers"
+      "On a non-Google WebView, a page calling a detector inside a web worker could still crash: document-start scripts do not reach workers",
+      "Device tests (run 52374947302) were cancelled unfinished at Victor request to stop testing and release"
     ],
-    "last_session_note": ""
+    "last_session_note": "Released everbrowse-v22 (release run 52381269247). Detector runs passed on 981fc27. Real account sign-in not tested."
   }
 }

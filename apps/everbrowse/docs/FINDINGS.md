@@ -178,3 +178,6 @@
 - com.android.webview 124 on the no-GMS image: "GooglePlayServicesIncorrectManifestValueException ... Expected 241204000 but found 12451000". Google WebView 133 accepts 12451000 (GMS on and disabled: PASS).
 - No single static value serves both. Rejected: proxying PackageManager through hidden APIs (fragile). Chosen: keep 12451000 and delete BarcodeDetector/FaceDetector/TextDetector at document start unless the provider is Google's.
 - Limit: document-start scripts do not run inside web workers.
+
+## 2026-12-28 20:44 UTC released everbrowse-v22
+- Victor asked to stop testing and release. Device test run 52374947302 cancelled unfinished; unit tests and all detector setups had passed on 981fc27. Release run 52381269247 succeeded (aapt2 tag check, signing certificate check).
