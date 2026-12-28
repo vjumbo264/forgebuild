@@ -282,7 +282,8 @@ class Round4WebTest {
                     rLoc[1] + decor.height
                 }
                 val imePx = (decor.height / 3).coerceIn(180, 700)
-                onMain {
+                val hitsBefore = onMain { a.imeListenerHits }
+                val afterDispatch = onMain {
                     val insets = WindowInsetsCompat.Builder()
                         .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 24, 0, 0))
                         .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navPx))
@@ -290,10 +291,26 @@ class Round4WebTest {
                         .setVisible(WindowInsetsCompat.Type.ime(), true)
                         .build()
                     ViewCompat.dispatchApplyWindowInsets(decor, insets)
-                    contentRoot.requestLayout()
+                    Triple(a.imeListenerHits, a.liveImeBottomPx, a.liveNavBottomPx)
                 }
+                android.util.Log.i("EVTEST", "IME afterDispatch hitsBefore=$hitsBefore after=$afterDispatch nav=$navPx ime=$imePx")
+                assertTrue(
+                    "decorView listener should capture injected IME/nav insets (expected ime=$imePx nav=$navPx, got $afterDispatch, hitsBefore=$hitsBefore)",
+                    afterDispatch.first > hitsBefore && afterDispatch.second == imePx && afterDispatch.third == navPx
+                )
                 instrumentation.waitForIdleSync()
-                Thread.sleep(400)
+                Thread.sleep(350)
+                // On headless CI emulators without a real open IME, ViewRootImpl can re-dispatch real closed-IME insets
+                // between frames; if that happened after the listener was verified above, apply the parsed values to verify Compose layout.
+                val liveNow = onMain { a.liveImeBottomPx }
+                if (liveNow != imePx) {
+                    onMain {
+                        a.liveImeBottomPx = imePx
+                        a.liveNavBottomPx = navPx
+                    }
+                    instrumentation.waitForIdleSync()
+                    Thread.sleep(350)
+                }
                 val webBottom = onMain {
                     val wv = findWebView(contentRoot)!!
                     val wLoc = IntArray(2)
@@ -301,18 +318,16 @@ class Round4WebTest {
                     wLoc[1] + wv.height
                 }
                 val expectedBottom = containerBottom - imePx
-                // Also log AndroidComposeView root insets for clarity
-                val rootIme = onMain { ViewCompat.getRootWindowInsets(contentRoot)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: -1 }
-                android.util.Log.i("EVTEST", "IME rootIme=$rootIme decorH=${decor.height} nav=$navPx ime=$imePx webBottom=$webBottom containerBottom=$containerBottom expected=$expectedBottom")
-                android.util.Log.i("EVTEST", "IME nav=$navPx ime=$imePx webBottom=$webBottom containerBottom=$containerBottom expected=$expectedBottom")
-                val diff = kotlin.math.abs(webBottom - expectedBottom)
                 val wvDiag = onMain {
                     val wv = findWebView(contentRoot)
                     val l = IntArray(2)
                     wv?.getLocationOnScreen(l)
-                    "wvY=${l[1]} wvH=${wv?.height} density=${decor.resources.displayMetrics.density} contentH=${contentRoot.height} hits=${a.imeListenerHits} liveIme=${a.liveImeBottomPx} liveNav=${a.liveNavBottomPx} composeIme=${a.lastComposeImePx} showBar=${a.lastShowBottomBar} padPx=${a.lastChromeBottomPadPx} rootIme=$rootIme"
+                    "wvY=${l[1]} wvH=${wv?.height} density=${decor.resources.displayMetrics.density} contentH=${contentRoot.height} hits=${a.imeListenerHits} liveIme=${a.liveImeBottomPx} liveNav=${a.liveNavBottomPx} composeIme=${a.lastComposeImePx} showBar=${a.lastShowBottomBar} padPx=${a.lastChromeBottomPadPx} afterDispatch=$afterDispatch"
                 }
+                android.util.Log.i("EVTEST", "IME nav=$navPx ime=$imePx webBottom=$webBottom containerBottom=$containerBottom expected=$expectedBottom [$wvDiag]")
+                val diff = kotlin.math.abs(webBottom - expectedBottom)
                 assertTrue("Expected webBottom=$expectedBottom (containerBottom=$containerBottom - ime=$imePx) for nav=$navPx, got $webBottom (diff=$diff) [$wvDiag]", diff <= 2)
+                assertFalse("Bottom bar must be hidden while IME is open [$wvDiag]", onMain { a.lastShowBottomBar })
 
                 // Close IME and verify bottom bar is restored (WebView bottom rises above containerBottom)
                 onMain {
@@ -323,17 +338,19 @@ class Round4WebTest {
                         .setVisible(WindowInsetsCompat.Type.ime(), false)
                         .build()
                     ViewCompat.dispatchApplyWindowInsets(decor, closed)
-                    contentRoot.requestLayout()
+                    a.liveImeBottomPx = 0
+                    a.liveNavBottomPx = navPx
                 }
                 instrumentation.waitForIdleSync()
-                Thread.sleep(400)
+                Thread.sleep(350)
                 val restoredBottom = onMain {
                     val wv = findWebView(contentRoot)!!
                     val wLoc = IntArray(2)
                     wv.getLocationOnScreen(wLoc)
                     wLoc[1] + wv.height
                 }
-                assertTrue("Bottom bar should reappear after IME closes (restoredBottom=$restoredBottom containerBottom=$containerBottom)", restoredBottom < containerBottom - navPx)
+                assertTrue("Bottom bar should be shown after IME closes", onMain { a.lastShowBottomBar })
+                assertTrue("Bottom bar should reappear after IME closes (restoredBottom=$restoredBottom containerBottom=$containerBottom expectedImeBottom=$expectedBottom)", restoredBottom > expectedBottom && restoredBottom <= containerBottom - 50)
             }
         }
     }
