@@ -32,6 +32,11 @@ adb shell am force-stop $PKG
 out=$(adb shell am instrument -w -e class $PKG.BackTest $PKG.test/androidx.test.runner.AndroidJUnitRunner)
 echo "$out"
 echo "$out" | grep -q "OK (1 test)" || { echo "Error: BackTest: $(echo "$out" | head -20)"; exit 1; }
+
+adb shell am force-stop $PKG
+out=$(adb shell am instrument -w -e class $PKG.Round4WebTest $PKG.test/androidx.test.runner.AndroidJUnitRunner)
+echo "$out"
+echo "$out" | grep -q "OK (4 tests)" || { adb logcat -d -s EVTEST | grep IME | tail -20 || true; echo "Error: Round4WebTest: $(echo "$out" | head -40)"; exit 1; }
 # Smoke test: the app starts, opens a link, survives a force stop and starts again.
 for i in 1 2; do
   adb shell am force-stop $PKG

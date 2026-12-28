@@ -12,6 +12,32 @@ import com.forgebuild.everbrowse.app.PageFeatures
 import com.forgebuild.everbrowse.app.originOf
 import com.forgebuild.everbrowse.core.SitePerms
 import com.forgebuild.everbrowse.core.Adblock
+import com.forgebuild.everbrowse.core.CrashLogger
+import com.forgebuild.everbrowse.core.DataUrlDecoder
+import com.forgebuild.everbrowse.core.ExternalUrlPolicy
+import com.forgebuild.everbrowse.core.FileChooserHelper
+import com.forgebuild.everbrowse.core.InsetsLayout
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.app.PictureInPictureParams
+import android.net.http.SslError
+import android.view.WindowManager
+import android.webkit.HttpAuthHandler
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.forgebuild.everbrowse.core.hostOf
 import com.forgebuild.everbrowse.core.download.Plan
 import android.Manifest
@@ -79,6 +105,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -171,17 +198,33 @@ class MainActivity : ComponentActivity() {
     /** A link captured while refreshing an old download whose name differs. */
     private var attachTo by mutableStateOf<Pair<DownloadRecord, DownloadCoordinator.PendingDownload>?>(null)
     private var startedName by mutableStateOf<String?>(null)
-    private class Ask(val origin: String, val kind: SitePerms.Kind, val answer: (Boolean?) -> Unit)
+    private class Ask(val origin: String, val kind: SitePerms.Kind, val guest: Boolean, val answer: (Boolean?) -> Unit)
+    private class ExternalAsk(val url: String, val label: String, val isIntentUri: Boolean)
+    internal class HttpAuthAsk(val host: String, val realm: String, val handler: HttpAuthHandler)
     private val asks = mutableStateListOf<Ask>()
+    private var externalAsk by mutableStateOf<ExternalAsk?>(null)
+    private var httpAuthAsk by mutableStateOf<HttpAuthAsk?>(null)
+    private var customView by mutableStateOf<View?>(null)
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    /** Tracks IME/nav bar insets observed directly from the window so bottom bar hiding is immediate on every API level. */
+    internal var liveImeBottomPx by mutableIntStateOf(0)
+    internal var liveNavBottomPx by mutableIntStateOf(0)
+    internal var imeListenerHits = 0
+    internal var lastComposeImePx = -1
+    internal var lastChromeBottomPadPx = -1
+    internal var lastShowBottomBar = true
     private val access = SiteAccess(this)
     private var captureUri: Uri? = null
+    private var pendingCaptureKind: FileChooserHelper.CaptureKind = FileChooserHelper.CaptureKind.NONE
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = captureUri
+        val fallback = captureUri
         captureUri = null
+        pendingCaptureKind = FileChooserHelper.CaptureKind.NONE
         val cb = filePathCallback ?: return@registerForActivityResult
         filePathCallback = null
-        val shot = result.data?.data ?: uri
-        cb.onReceiveValue(if (result.resultCode == RESULT_OK && shot != null) arrayOf(shot) else null)
+        val uris = extractChooserUris(result.resultCode, result.data, fallback)
+        cb.onReceiveValue(uris)
     }
 
     // ---- profiles ----
@@ -231,19 +274,55 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // System file picker for web <input type=file>
+    /** Extracts every URI from clipData (multi-select), falling back to data, capture URI, or parseResult. */
+    internal fun extractChooserUris(resultCode: Int, data: Intent?, captureFallback: Uri? = null): Array<Uri>? {
+        val clipItems = ArrayList<Uri>()
+        data?.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { clipItems.add(it) }
+            }
+        }
+        val single = data?.data
+        val selected = FileChooserHelper.extractSelection(resultCode == RESULT_OK, clipItems, single, captureFallback)
+        if (selected != null) return selected.toTypedArray()
+        return if (resultCode == RESULT_OK && data != null) {
+            runCatching { WebChromeClient.FileChooserParams.parseResult(resultCode, data) }.getOrNull()
+        } else null
+    }
+
+    // System file picker for web <input type=file> (single, multiple, or folder)
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val cb = filePathCallback ?: return@registerForActivityResult
-        val uris: Array<Uri>? = if (result.resultCode == RESULT_OK) {
-            result.data?.let { WebChromeClient.FileChooserParams.parseResult(result.resultCode, it) }
-        } else null
-        cb.onReceiveValue(uris)
         filePathCallback = null
+        val uris = extractChooserUris(result.resultCode, result.data)
+        cb.onReceiveValue(uris)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        captureUri?.let { outState.putString("capture_uri", it.toString()) }
+        outState.putString("capture_kind", pendingCaptureKind.name)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (customView != null && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().build()) }
+        }
     }
 
     /** Sets the app's night mode, which WebView reports to sites as prefers-color-scheme. */
+    internal fun attachWindowInsetsObserver() {
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+            imeListenerHits++
+            liveImeBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            liveNavBottomPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
+        }
+    }
+
     private fun applyTheme(choice: ThemeChoice) {
         if (Build.VERSION.SDK_INT >= 31) {
             getSystemService(UiModeManager::class.java).setApplicationNightMode(
@@ -292,8 +371,39 @@ class MainActivity : ComponentActivity() {
         resumeCounter++
     }
 
+    private fun updateWakeLock() {
+        val hold = tabs.any { !it.isDestroyed && it.wakeLockCount > 0 } && tabs.getOrNull(activeTabIndex)?.wakeLockCount?.let { it > 0 } == true
+        if (hold) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun setFullscreenBars(hidden: Boolean) {
+        val ctrl = WindowInsetsControllerCompat(window, window.decorView)
+        if (hidden) {
+            ctrl.hide(WindowInsetsCompat.Type.systemBars())
+            ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            ctrl.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun exitFullscreen() {
+        val cb = customViewCallback
+        customView = null
+        customViewCallback = null
+        setFullscreenBars(false)
+        runCatching { cb?.onCustomViewHidden() }
+    }
+
     override fun onDestroy() {
         NetworkState.removeListener(networkListener)
+        PageFeatures.onWakeLockChanged = null
+        if (isFinishing) {
+            data.permissions.clearGuest()
+            destroyTabs()
+            parked.values.forEach { (list, _) -> list.forEach { it.destroySafely() } }
+            parked.clear()
+        }
         super.onDestroy()
     }
 
@@ -306,7 +416,12 @@ class MainActivity : ComponentActivity() {
             splash.view.animate().alpha(0f).setDuration(150).withEndAction { splash.remove() }
         }
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getString("capture_uri")?.let { captureUri = Uri.parse(it) }
+        savedInstanceState?.getString("capture_kind")?.let { k ->
+            pendingCaptureKind = FileChooserHelper.CaptureKind.entries.firstOrNull { it.name == k } ?: FileChooserHelper.CaptureKind.NONE
+        }
         enableEdgeToEdge()
+        attachWindowInsetsObserver()
         themeChoice = data.settings.theme
         applyTheme(themeChoice)
 
@@ -316,7 +431,17 @@ class MainActivity : ComponentActivity() {
         (application as EverBrowseApp).deleteDoomedProfiles()
         NetworkState.addListener(this, networkListener)
         Ads.start(this)
-        PageFeatures.ask = { origin, kind, answer -> asks.add(Ask(origin, kind, answer)) }
+        PageFeatures.ask = { tab, origin, kind, answer -> asks.add(Ask(origin, kind, tab.profileId == null, answer)) }
+        PageFeatures.share = { title, text, url ->
+            val body = listOfNotNull(text, url).joinToString("\n").ifBlank { title.orEmpty() }
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_TEXT, body)
+            }
+            runCatching { startActivity(Intent.createChooser(send, title ?: "Share")); true }.getOrDefault(false)
+        }
+        PageFeatures.onWakeLockChanged = { mainHandler.post { updateWakeLock() } }
         openWorkspace(data.profiles.active.takeIf { WebProfiles.supported })
         openIntent(intent)
 
@@ -347,6 +472,7 @@ class MainActivity : ComponentActivity() {
                 // Handle back gesture: WebView back -> Home -> Close tab -> Minimize to back
                 BackHandler(enabled = true) {
                     when {
+                        customView != null -> exitFullscreen()
                         drawerState.isOpen -> {
                             scope.launch { drawerState.close() }
                         }
@@ -448,6 +574,13 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onlineSuggestions = dataVersion.let { data.settings.onlineSuggestions },
                                 onOnlineSuggestions = { data.settings.onlineSuggestions = it; dataVersion++ },
+                                autoplay = dataVersion.let { data.settings.autoplay },
+                                onAutoplay = { on ->
+                                    data.settings.autoplay = on
+                                    dataVersion++
+                                    (tabs + parked.values.flatMap { it.first }).forEach { it.setAutoplay(on) }
+                                    BackupManager.schedule(this@MainActivity)
+                                },
                                 onHistory = { panel = Panel.LIBRARY },
                                 downloadPrompt = dataVersion.let { data.settings.downloadPrompt },
                                 onDownloadPrompt = { data.settings.downloadPrompt = it; dataVersion++; BackupManager.schedule(this@MainActivity) },
@@ -474,6 +607,16 @@ class MainActivity : ComponentActivity() {
                                 permissions = dataVersion.let { data.permissions.all() },
                                 onRevoke = { kind, origin -> data.permissions.revoke(origin, kind); dataVersion++ },
                                 onFlip = { kind, origin, allow -> data.permissions.set(origin, kind, allow); dataVersion++ },
+                                hasCrashReport = dataVersion.let { CrashLogger.lastReport() != null },
+                                onCopyCrashReport = {
+                                    val report = CrashLogger.lastReport()
+                                    if (report != null) {
+                                        val cm = getSystemService(ClipboardManager::class.java)
+                                        cm.setPrimaryClip(ClipData.newPlainText("EverBrowse crash report", report))
+                                        Toast.makeText(this@MainActivity, "Crash report copied", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onClearCrashReport = { CrashLogger.clear(); dataVersion++ },
                                 onBackup = { panel = Panel.BACKUP },
                                 onKeepAlive = { showOnboarding = true },
                                 onClose = { showSettings = false })
@@ -483,20 +626,56 @@ class MainActivity : ComponentActivity() {
 
                         asks.firstOrNull()?.let { a ->
                             fun reply(yes: Boolean) {
-                                // The same question asked twice gets one answer.
-                                val same = asks.filter { it.origin == a.origin && it.kind == a.kind }
+                                val same = asks.filter { it.origin == a.origin && it.kind == a.kind && it.guest == a.guest }
                                 asks.removeAll(same)
-                                same.forEach { it.answer(yes) }
-                                dataVersion++
-                                if (yes && a.kind == SitePerms.Kind.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33)
-                                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
+                                if (yes && a.kind == SitePerms.Kind.NOTIFICATIONS && Build.VERSION.SDK_INT >= 33) {
+                                    access.need(SitePerms.Kind.NOTIFICATIONS) { ok ->
+                                        same.forEach { it.answer(ok) }
+                                        dataVersion++
+                                    }
+                                } else {
+                                    same.forEach { it.answer(yes) }
+                                    dataVersion++
+                                }
                             }
-                            SitePermissionDialog(Uri.parse(a.origin).host.orEmpty(), a.kind, {
+                            SitePermissionDialog(Uri.parse(a.origin).host.orEmpty(), a.kind, a.guest, {
                                 // Not an answer: nothing is saved, and the site may ask again.
-                                val same = asks.filter { it.origin == a.origin && it.kind == a.kind }
+                                val same = asks.filter { it.origin == a.origin && it.kind == a.kind && it.guest == a.guest }
                                 asks.removeAll(same)
                                 same.forEach { it.answer(null) }
                             }, ::reply)
+                        }
+
+                        externalAsk?.let { ext ->
+                            val shownTarget = ExternalUrlPolicy.displayTarget(ext.url)
+                            AppDialog(
+                                "Open ${ext.label}?",
+                                "This page wants to leave EverBrowse and open $shownTarget.",
+                                "Open",
+                                {
+                                    externalAsk = null
+                                    launchExternalUrl(ext.url)
+                                },
+                                { externalAsk = null },
+                                dismiss = "Cancel"
+                            )
+                        }
+
+                        httpAuthAsk?.let { auth ->
+                            HttpAuthDialog(auth) { httpAuthAsk = null }
+                        }
+
+                        customView?.let { fsView ->
+                            AndroidView(
+                                factory = { ctx ->
+                                    FrameLayout(ctx).apply {
+                                        setBackgroundColor(android.graphics.Color.BLACK)
+                                        (fsView.parent as? ViewGroup)?.removeView(fsView)
+                                        addView(fsView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize().zIndex(10f)
+                            )
                         }
 
                         access.SettingsOffer()
@@ -535,7 +714,8 @@ class MainActivity : ComponentActivity() {
                         }
                         startedName?.let { name ->
                             LaunchedEffect(name) { kotlinx.coroutines.delay(5000); startedName = null }
-                            if (!showDownloadsSheet) androidx.compose.foundation.layout.Box(
+                            val imeOpenNow = WindowInsets.ime.getBottom(LocalDensity.current) > 0 || liveImeBottomPx > 0
+                            if (!showDownloadsSheet && !imeOpenNow) androidx.compose.foundation.layout.Box(
                                 Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
                                 StartedBar(name, { startedName = null; showSettings = false; showDownloadsSheet = true }, Modifier.padding(bottom = 80.dp))
                             }
@@ -616,7 +796,8 @@ class MainActivity : ComponentActivity() {
     private fun closeTab(index: Int) {
         if (index !in tabs.indices) return
         val removed = tabs.removeAt(index)
-        removed.webView.destroy()
+        removed.destroySafely()
+        updateWakeLock()
         if (tabs.isEmpty()) {
             newTab(AddressResolver.HOME_URL)
         }
@@ -647,35 +828,106 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun chooseFile(params: WebChromeClient.FileChooserParams): Boolean {
-        val intent = params.createIntent()
-        if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-        return runCatching { fileChooserLauncher.launch(intent) }.onFailure {
-            filePathCallback?.onReceiveValue(null)
-            filePathCallback = null
-        }.isSuccess
+        val multiple = FileChooserHelper.isMultiple(params.mode)
+        val folder = FileChooserHelper.isFolderMode(params.mode)
+        val normalized = FileChooserHelper.normalizeAcceptTypes(params.acceptTypes)
+        val intent = if (folder) {
+            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                type = if (normalized.size == 1) normalized.first() else "*/*"
+                if (normalized.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, normalized.toTypedArray())
+                if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+        }
+        val launched = runCatching { fileChooserLauncher.launch(intent) }.isSuccess
+        if (launched) return true
+        // Fallback to params.createIntent() if ACTION_OPEN_DOCUMENT is unavailable
+        val fallback = runCatching {
+            params.createIntent().apply {
+                if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+        }.getOrNull()
+        if (fallback != null && runCatching { fileChooserLauncher.launch(fallback) }.isSuccess) return true
+        val cb = filePathCallback
+        filePathCallback = null
+        cb?.onReceiveValue(null)
+        return false
     }
 
-    /** A page's "take a photo / record a video" input. */
-    private fun capture(types: String) {
-        val video = types.contains("video")
-        val file = java.io.File(java.io.File(cacheDir, "capture").apply { mkdirs() },
-            "capture-${System.currentTimeMillis()}" + if (video) ".mp4" else ".jpg")
-        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        captureUri = uri
-        val intent = Intent(if (video) android.provider.MediaStore.ACTION_VIDEO_CAPTURE else android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
-            .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
-            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        intent.clipData = android.content.ClipData.newRawUri("capture", uri)
+    /** A page's camera, video, or microphone capture input. */
+    private fun capture(kind: FileChooserHelper.CaptureKind, params: WebChromeClient.FileChooserParams) {
+        pendingCaptureKind = kind
+        val intent = when (kind) {
+            FileChooserHelper.CaptureKind.AUDIO -> {
+                captureUri = null
+                Intent(android.provider.MediaStore.Audio.Media.RECORD_SOUND_ACTION)
+            }
+            FileChooserHelper.CaptureKind.VIDEO, FileChooserHelper.CaptureKind.IMAGE -> {
+                val video = kind == FileChooserHelper.CaptureKind.VIDEO
+                val file = java.io.File(java.io.File(cacheDir, "capture").apply { mkdirs() },
+                    "capture-${System.currentTimeMillis()}" + if (video) ".mp4" else ".jpg")
+                val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                captureUri = uri
+                Intent(if (video) android.provider.MediaStore.ACTION_VIDEO_CAPTURE else android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                    .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    .apply { clipData = ClipData.newRawUri("capture", uri) }
+            }
+            FileChooserHelper.CaptureKind.NONE -> {
+                chooseFile(params)
+                return
+            }
+        }
         runCatching { captureLauncher.launch(intent) }.onFailure {
-            filePathCallback?.onReceiveValue(null)
-            filePathCallback = null
+            captureUri = null
+            pendingCaptureKind = FileChooserHelper.CaptureKind.NONE
+            chooseFile(params)
         }
     }
 
-    private fun sitePermission(origin: String, kind: SitePerms.Kind, done: (Boolean) -> Unit) {
-        val known = data.permissions.get(origin, kind)
+    private fun sitePermission(tab: BrowserTab, origin: String, kind: SitePerms.Kind, done: (Boolean) -> Unit) {
+        val guest = tab.profileId == null
+        val known = data.permissions.get(origin, kind, guest = guest)
         if (known != null) done(known)
-        else asks.add(Ask(origin, kind) { if (it != null) data.permissions.set(origin, kind, it); done(it == true) })
+        else asks.add(Ask(origin, kind, guest) { if (it != null) data.permissions.set(origin, kind, it, guest = guest); done(it == true) })
+    }
+
+    /** Safely launches an intent: or custom-scheme link without crashing or looping back to EverBrowse. */
+    internal fun launchExternalUrl(rawUrl: String): Boolean {
+        val intent = runCatching {
+            if (rawUrl.startsWith("intent:", ignoreCase = true)) {
+                Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    component = null
+                    selector = null
+                }
+            } else {
+                Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                }
+            }
+        }.getOrNull() ?: run {
+            CrashLogger.recordEvent("external_scheme_parse_error", rawUrl)
+            Toast.makeText(this, "Could not open this link", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        if (intent.`package` == packageName) {
+            Toast.makeText(this, "Blocked link loop to EverBrowse", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val started = runCatching { startActivity(intent); true }.getOrDefault(false)
+        if (started) return true
+        val fallback = ExternalUrlPolicy.safeFallbackUrl(intent.getStringExtra("browser_fallback_url"))
+        if (fallback != null) {
+            tabs.getOrNull(activeTabIndex)?.load(fallback)
+            return true
+        }
+        CrashLogger.recordEvent("external_scheme_unhandled", rawUrl)
+        Toast.makeText(this, "No app found to open this link", Toast.LENGTH_SHORT).show()
+        return false
     }
 
     private val guardedWorkers = HashSet<String>()
@@ -716,7 +968,7 @@ class MainActivity : ComponentActivity() {
     private fun closeOtherTabs() {
         val keep = tabs.getOrNull(activeTabIndex) ?: return
         val toRemove = tabs.filter { it.id != keep.id }
-        toRemove.forEach { it.webView.destroy() }
+        toRemove.forEach { it.destroySafely() }
         tabs.clear()
         tabs.add(keep)
         activeTabIndex = 0
@@ -727,6 +979,7 @@ class MainActivity : ComponentActivity() {
         PageFeatures.attach(tab, tab.webView, data)
         tab.webView.setNetworkAvailable(NetworkState.isOnline(this))
         tab.applyScale(data.settings.scale)
+        tab.setAutoplay(data.settings.autoplay)
         blockServiceWorkers(tab.profileId)
         tab.webView.webViewClient = object : TrackingClient(tab) {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -751,24 +1004,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Let WebView handle all web links and internal browser execution schemes
-                // (including blob:, data:, about:, javascript:, file:, content:)
-                if (scheme in listOf("http", "https", "about", "data", "blob", "javascript", "content", "file")) {
-                    return super.shouldOverrideUrlLoading(view, request)
-                }
-
-                // Only launch external applications for actual intent/app schemes (e.g. mailto:, tel:, sms:, market:, intent:)
                 val url = uri.toString()
-                return try {
-                    val intent = if (url.startsWith("intent:")) {
-                        Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
-                    } else {
-                        Intent(Intent.ACTION_VIEW, uri)
+                return when (val action = ExternalUrlPolicy.classify(url)) {
+                    ExternalUrlPolicy.Action.LoadInWebView -> super.shouldOverrideUrlLoading(view, request)
+                    is ExternalUrlPolicy.Action.Reject -> {
+                        CrashLogger.recordEvent("rejected_scheme", action.reason)
+                        true
                     }
-                    startActivity(intent)
-                    true
-                } catch (e: Exception) {
-                    true
+                    is ExternalUrlPolicy.Action.External -> {
+                        if (request.isForMainFrame) {
+                            externalAsk = ExternalAsk(url, action.displayLabel, action.isIntentUri)
+                        }
+                        true
+                    }
                 }
             }
 
@@ -776,6 +1024,11 @@ class MainActivity : ComponentActivity() {
                 if (data.settings.adblockOn(hostOf(tab.pageUrl))) Ads.intercept(request, tab.pageUrl) else null
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (tab.isDestroyed) return
+                if (tab.wakeLockCount > 0 && originOf(tab.pageUrl) != originOf(url)) {
+                    tab.wakeLockCount = 0
+                    updateWakeLock()
+                }
                 tab.pageUrl = url
                 val isHome = url.isBlank() || url == AddressResolver.HOME_URL || url == "about:blank"
                 tab.isHomePage = isHome
@@ -811,6 +1064,7 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                if (tab.isDestroyed) return
                 if (request?.isForMainFrame == true) {
                     tab.isLoading = false
                     tab.progress = 100
@@ -822,6 +1076,46 @@ class MainActivity : ComponentActivity() {
                         else -> "Check your connection and try again."
                     }
                 }
+            }
+
+            override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+                handler?.cancel()
+                if (!tab.isDestroyed) {
+                    tab.isLoading = false
+                    tab.progress = 100
+                    tab.loadError = "This site's security certificate could not be verified."
+                }
+            }
+
+            override fun onReceivedHttpAuthRequest(view: WebView?, handler: HttpAuthHandler?, host: String?, realm: String?) {
+                if (handler == null || tab.isDestroyed || isDestroyed || isFinishing) {
+                    handler?.cancel()
+                    return
+                }
+                httpAuthAsk = HttpAuthAsk(host.orEmpty(), realm.orEmpty(), handler)
+            }
+
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                val crashed = if (Build.VERSION.SDK_INT >= 26) detail?.didCrash() == true else true
+                CrashLogger.recordEvent("render_process_gone", "crashed=$crashed url=${tab.pageUrl}")
+                val idx = tabs.indexOfFirst { it.id == tab.id }
+                val resumeUrl = tab.currentUrl.takeIf { it.isNotBlank() && it != AddressResolver.HOME_URL } ?: AddressResolver.HOME_URL
+                val profile = tab.profileId
+                val openerUid = tab.opener
+                val isNew = tab.isNewWindow
+                mainHandler.post {
+                    tab.destroySafely()
+                    if (idx >= 0 && idx < tabs.size && !isDestroyed && !isFinishing) {
+                        val fresh = BrowserTab(System.nanoTime(), this@MainActivity, resumeUrl, isNewWindow = isNew, profileId = profile)
+                        fresh.opener = openerUid
+                        fresh.loadError = if (crashed) "The page stopped unexpectedly. Tap Try again to reload."
+                            else "Android closed this page to free memory. Tap Try again to reload."
+                        wireTab(fresh)
+                        tabs[idx] = fresh
+                    }
+                    updateWakeLock()
+                }
+                return true
             }
         }
 
@@ -846,15 +1140,15 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onPermissionRequest(request: PermissionRequest) {
+                if (tab.isDestroyed) { runCatching { request.deny() }; return }
                 val origin = originOf(request.origin.toString())
                 val granted = ArrayList<String>()
-                // Protected media is what paid video players need; it exposes no sensor.
-                if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID in request.resources)
-                    granted.add(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)
                 val wanted = request.resources.mapNotNull {
                     when (it) {
                         PermissionRequest.RESOURCE_VIDEO_CAPTURE -> it to SitePerms.Kind.CAMERA
                         PermissionRequest.RESOURCE_AUDIO_CAPTURE -> it to SitePerms.Kind.MICROPHONE
+                        PermissionRequest.RESOURCE_MIDI_SYSEX -> it to SitePerms.Kind.MIDI
+                        PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> it to SitePerms.Kind.PROTECTED_MEDIA
                         else -> null
                     }
                 }
@@ -865,7 +1159,7 @@ class MainActivity : ComponentActivity() {
                         return
                     }
                     val (resource, kind) = wanted[i]
-                    sitePermission(origin, kind) { yes ->
+                    sitePermission(tab, origin, kind) { yes ->
                         if (!yes) next(i + 1)
                         else access.need(kind) { ok -> if (ok) granted.add(resource); next(i + 1) }
                     }
@@ -877,10 +1171,26 @@ class MainActivity : ComponentActivity() {
                 origin: String?,
                 callback: GeolocationPermissions.Callback?
             ) {
-                sitePermission(originOf(origin.orEmpty()), SitePerms.Kind.LOCATION) { yes ->
+                if (tab.isDestroyed) { callback?.invoke(origin, false, false); return }
+                sitePermission(tab, originOf(origin.orEmpty()), SitePerms.Kind.LOCATION) { yes ->
                     if (!yes) callback?.invoke(origin, false, false)
                     else access.need(SitePerms.Kind.LOCATION) { callback?.invoke(origin, it, false) }
                 }
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) { callback?.onCustomViewHidden(); return }
+                if (customView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customViewCallback = callback
+                setFullscreenBars(true)
+            }
+
+            override fun onHideCustomView() {
+                exitFullscreen()
             }
 
             override fun onReceivedIcon(view: WebView, icon: Bitmap) {
@@ -923,31 +1233,45 @@ class MainActivity : ComponentActivity() {
                 isUserGesture: Boolean,
                 resultMsg: android.os.Message?
             ): Boolean {
-                // A tab of another profile, running out of sight, may not add tabs to this one.
-                if (resultMsg == null || !tabs.contains(tab)) return false
+                // A tab of another profile, running out of sight, or a destroyed tab may not add tabs here.
+                if (resultMsg == null || tab.isDestroyed || !tabs.contains(tab) || isDestroyed || isFinishing) return false
                 if (!isUserGesture && data.settings.adblockOn(hostOf(tab.pageUrl))) return false
-                val newTab = BrowserTab(
-                    id = System.nanoTime(),
-                    context = this@MainActivity,
-                    initialUrl = "",
-                    isNewWindow = true,
-                    profileId = tab.profileId
-                )
+                val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                val newTab = runCatching {
+                    BrowserTab(
+                        id = System.nanoTime(),
+                        context = this@MainActivity,
+                        initialUrl = "",
+                        isNewWindow = true,
+                        profileId = tab.profileId
+                    )
+                }.getOrElse { err ->
+                    CrashLogger.recordEvent("popup_create_error", err.toString())
+                    return false
+                }
+                if (newTab.profileAttachError != null) {
+                    newTab.destroySafely()
+                    Toast.makeText(this@MainActivity, "Could not open window in this profile", Toast.LENGTH_SHORT).show()
+                    return false
+                }
                 newTab.opener = tab.uid
                 wireTab(newTab)
                 tabs.add(newTab)
                 activeTabIndex = tabs.lastIndex
                 addressText = ""
-                val transport = resultMsg.obj as? WebView.WebViewTransport
-                transport?.webView = newTab.webView
+                transport.webView = newTab.webView
                 resultMsg.sendToTarget()
                 return true
             }
 
             override fun onCloseWindow(window: WebView?) {
-                val index = tabs.indexOfFirst { it.webView == window }
-                if (index >= 0 && tabs.size > 1) {
-                    closeToOpener(index)
+                if (window == null) return
+                // Defer teardown past Chromium's callback so postMessage + window.close() never crashes.
+                mainHandler.post {
+                    val index = tabs.indexOfFirst { it.webView === window && !it.isDestroyed }
+                    if (index < 0 || isDestroyed || isFinishing) return@post
+                    if (tabs.size > 1) closeToOpener(index)
+                    else tabs[index].load(AddressResolver.HOME_URL)
                 }
             }
 
@@ -958,9 +1282,13 @@ class MainActivity : ComponentActivity() {
             ): Boolean {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
-                val types = fileChooserParams.acceptTypes.joinToString(",")
-                if (fileChooserParams.isCaptureEnabled) {
-                    access.need(SitePerms.Kind.CAMERA) { ok -> if (ok) capture(types) else chooseFile(fileChooserParams) }
+                val kind = FileChooserHelper.captureKind(fileChooserParams.isCaptureEnabled, fileChooserParams.acceptTypes)
+                if (kind != FileChooserHelper.CaptureKind.NONE) {
+                    val perm = if (kind == FileChooserHelper.CaptureKind.AUDIO) SitePerms.Kind.MICROPHONE else SitePerms.Kind.CAMERA
+                    access.need(perm) { ok ->
+                        if (this@MainActivity.filePathCallback == null) return@need
+                        if (ok) capture(kind, fileChooserParams) else chooseFile(fileChooserParams)
+                    }
                     return true
                 }
                 return chooseFile(fileChooserParams)
@@ -1039,6 +1367,25 @@ class MainActivity : ComponentActivity() {
             if (url.startsWith("blob:")) {
                 val (name, resolvedMime) = DownloadCoordinator.guessName(url, contentDisposition, mimeType)
                 tab.downloadBlob(url, name, resolvedMime)
+            } else if (url.startsWith("data:", ignoreCase = true)) {
+                io.execute {
+                    val decoded = DataUrlDecoder.decode(url)
+                    if (decoded == null) {
+                        runOnUiThread { Toast.makeText(this, "Could not decode this download", Toast.LENGTH_LONG).show() }
+                        return@execute
+                    }
+                    val (rawName, _) = DownloadCoordinator.guessName("download.${decoded.suggestedExtension}", contentDisposition, decoded.mimeType)
+                    val safeName = FileNames.sanitize(if (rawName.contains('.')) rawName else "$rawName.${decoded.suggestedExtension}")
+                    val saved = runCatching {
+                        val target = FileNames.unique(DownloadCoordinator.directoryFor(this, safeName, decoded.mimeType).apply { mkdirs() }, safeName)
+                        target.writeBytes(decoded.bytes)
+                        DownloadCoordinator.named(target)
+                    }
+                    runOnUiThread {
+                        saved.onSuccess { DownloadCoordinator.addFinished(it, decoded.mimeType); startedName = it.name }
+                            .onFailure { Toast.makeText(this, "Download failed. Check free space and try again.", Toast.LENGTH_LONG).show() }
+                    }
+                }
             } else {
                 val (name, resolvedMime) = DownloadCoordinator.guessName(url, contentDisposition, mimeType)
                 val pending = DownloadCoordinator.PendingDownload(
@@ -1143,8 +1490,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun destroyTabs() {
-        tabs.forEach { (it.webView.parent as? ViewGroup)?.removeView(it.webView); it.webView.destroy() }
+        val doomed = tabs.toList()
         tabs.clear()
+        doomed.forEach { it.destroySafely() }
+        updateWakeLock()
     }
 
     /** Tabs of the workspaces not on screen, kept alive so switching never reloads a page. */
@@ -1269,8 +1618,8 @@ class MainActivity : ComponentActivity() {
             else data.profiles.update(profile.copy(name = account.name, avatar = account.avatar, needsLogin = false))
             loginId = null
             data.profiles.activate(id)
-            // Signing in again keeps the profile's saved tabs; only a new profile keeps the sign-in tab.
-            if (profile == null) persistNow() else openWorkspace(id)
+            // Signing in again keeps the profile's saved tabs; defer replacement past the current WebView callback.
+            if (profile == null) persistNow() else mainHandler.post { if (!isDestroyed && !isFinishing) openWorkspace(id) }
             dataVersion++
             Toast.makeText(this, "Profile ready: ${account.name} (${account.email})", Toast.LENGTH_LONG).show()
             BackupManager.schedule(this, 3_000)
@@ -1293,7 +1642,7 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteProfile(profile: BrowserProfile) {
         if (workspace == profile.id) switchTo(null)
-        parked.remove(profile.id)?.first?.forEach { it.webView.destroy() }
+        parked.remove(profile.id)?.first?.forEach { it.destroySafely() }
         WebProfiles.wipe(profile.id)
         data.profiles.remove(profile.id)
         data.tabs.delete(profile.id)
@@ -1317,8 +1666,12 @@ class MainActivity : ComponentActivity() {
         }
         val url = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
         intent.data = null
+        if (ExternalUrlPolicy.classify(url) !is ExternalUrlPolicy.Action.LoadInWebView) {
+            CrashLogger.recordEvent("external_launch_rejected", url)
+            return
+        }
         val current = tabs.getOrNull(activeTabIndex)
-        if (current?.isHomePage == true) current.load(url) else newTab(url)
+        if (current?.isHomePage == true && !current.isDestroyed) current.load(url) else newTab(url)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1400,10 +1753,25 @@ class MainActivity : ComponentActivity() {
         val focusManager = LocalFocusManager.current
         val isLoading = tab?.isLoading == true || (tab?.progress ?: 100) < 100
 
+        val density = LocalDensity.current
+        val composeIme = WindowInsets.ime.getBottom(density)
+        val composeNav = WindowInsets.navigationBars.getBottom(density)
+        val imeBottomPx = if (composeIme > 0) composeIme else liveImeBottomPx
+        val navBarBottomPx = if (composeNav > 0) composeNav else liveNavBottomPx
+        val chrome = InsetsLayout.compute(imeBottomPx, navBarBottomPx, editing, customView != null)
+        lastComposeImePx = composeIme
+        lastChromeBottomPadPx = chrome.bottomPaddingPx
+        lastShowBottomBar = chrome.showBottomBar
+        val bottomPadDp = with(density) { chrome.bottomPaddingPx.toDp() }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .windowInsetsPadding(
+                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                )
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+                .padding(bottom = bottomPadDp)
         ) {
             dataVersion
             ProfileNotice(
@@ -1652,7 +2020,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            if (!editing) BrowserBottomBar(
+            if (chrome.showBottomBar) BrowserBottomBar(
                 tabCount = tabs.size,
                 atHome = tab?.isHomePage == true,
                 downloading = DownloadCoordinator.activeCount,
@@ -1784,4 +2152,26 @@ private fun JsDialog(ask: JsAsk, onDone: () -> Unit) {
         dismissButton = if (ask.canCancel) ({
             androidx.compose.material3.TextButton(onClick = { ask.cancel(); onDone() }) { Text("Cancel") }
         }) else null)
+}
+
+@Composable
+private fun HttpAuthDialog(auth: MainActivity.HttpAuthAsk, onDone: () -> Unit) {
+    var user by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { auth.handler.cancel(); onDone() },
+        title = { Text("Sign in to ${auth.host.ifBlank { "site" }}", maxLines = 2) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (auth.realm.isNotBlank()) Text(auth.realm, style = MaterialTheme.typography.bodySmall)
+                androidx.compose.material3.OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true)
+                androidx.compose.material3.OutlinedTextField(
+                    pass, { pass = it }, label = { Text("Password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation()
+                )
+            }
+        },
+        confirmButton = { Button(onClick = { auth.handler.proceed(user, pass); onDone() }) { Text("Sign in") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { auth.handler.cancel(); onDone() }) { Text("Cancel") } }
+    )
 }

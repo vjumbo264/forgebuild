@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>EverBrowse Capabilities Test</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 12px 12px 96px; margin: 0; }
+    button { margin: 4px; padding: 8px 12px; }
+    #log { white-space: pre-wrap; background: #f2f2f2; padding: 8px; border-radius: 6px; }
+    #chatbar { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px; background: #ddd; display: flex; gap: 6px; }
+    #chatbar input { flex: 1; padding: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Capabilities Test</h1>
+  <div id="log">ready</div>
+
+  <h2>P1 File Upload</h2>
+  <input id="fileMulti" type="file" multiple accept="image/*,.pdf,text/plain">
+  <input id="fileSingle" type="file" accept="*/*">
+  <input id="fileCapture" type="file" accept="image/*" capture="environment">
+
+  <h2>P3/P4 Actions</h2>
+  <button id="btnClipWrite" onclick="doClipWrite()">Clipboard Write</button>
+  <button id="btnClipRead" onclick="doClipRead()">Clipboard Read</button>
+  <button id="btnNotifyReq" onclick="doNotifyReq()">Notify Request</button>
+  <button id="btnNotifyShow" onclick="doNotifyShow()">Notify Show</button>
+  <button id="btnWakeLock" onclick="doWakeLock()">Wake Lock</button>
+  <button id="btnShare" onclick="doShare()">Web Share</button>
+  <button id="btnVibrate" onclick="log('vibrate=' + (!!navigator.vibrate && navigator.vibrate(20)))">Vibrate</button>
+  <button id="btnDataDl" onclick="doDataDownload()">Data Download</button>
+  <button id="btnBlobDl" onclick="doBlobDownload()">Blob Download</button>
+  <button id="btnPopup" onclick="doPopup()">Popup postMessage+close</button>
+
+  <div id="chatbar">
+    <input id="msg" type="text" placeholder="Bottom chat input">
+    <button type="button" onclick="log('sent:' + msg.value)">Send</button>
+  </div>
+
+  <script>
+    window.__results = {};
+    window.__popupMessage = null;
+    window.addEventListener('message', function (e) { window.__popupMessage = e.data; log('popup=' + e.data); });
+    function log(s) { document.getElementById('log').textContent = String(s); }
+    document.getElementById('fileMulti').addEventListener('change', function (e) {
+      window.__results.multiCount = e.target.files.length;
+      window.__results.multiNames = Array.from(e.target.files).map(function (f) { return f.name; });
+      log('multi=' + e.target.files.length);
+    });
+    document.getElementById('fileSingle').addEventListener('change', function (e) {
+      window.__results.singleCount = e.target.files.length;
+      log('single=' + e.target.files.length);
+    });
+    async function doClipWrite() {
+      try { await navigator.clipboard.writeText('everbrowse-clip-test'); log('clipWrite=ok'); }
+      catch (e) { log('clipWrite=err:' + e.name); }
+    }
+    async function doClipRead() {
+      try { var t = await navigator.clipboard.readText(); log('clipRead=' + t); }
+      catch (e) { log('clipRead=err:' + e.name); }
+    }
+    async function doNotifyReq() {
+      try { var s = await Notification.requestPermission(); log('notifyReq=' + s); }
+      catch (e) { log('notifyReq=err:' + e.name); }
+    }
+    function doNotifyShow() {
+      var n = new Notification('Test', {body: 'Hello from test page', tag: 'captest'});
+      n.onshow = function () { log('notifyShow=ok'); };
+      n.onerror = function () { log('notifyShow=error'); };
+    }
+    async function doWakeLock() {
+      try {
+        var wl = await navigator.wakeLock.request('screen');
+        window.__results.wakeLock = !wl.released;
+        await wl.release();
+        window.__results.wakeLockReleased = wl.released;
+        log('wakeLock=ok');
+      } catch (e) { log('wakeLock=err:' + e.name); }
+    }
+    async function doShare() {
+      try { await navigator.share({title: 'EverBrowse', text: 'Test', url: location.href}); log('share=ok'); }
+      catch (e) { log('share=err:' + e.name); }
+    }
+    function doDataDownload() {
+      var a = document.createElement('a');
+      a.href = 'data:text/plain;base64,SGVsbG8=';
+      a.download = 'hello.txt';
+      a.click();
+    }
+    function doBlobDownload() {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['hello'], {type: 'text/plain'}));
+      a.download = 'blob.txt';
+      a.click();
+    }
+    function doPopup() {
+      window.open('/popup.html', '_blank');
+    }
+    window.auditReport = async function () {
+      var q = async function (name) {
+        try { return (await navigator.permissions.query({name: name})).state; }
+        catch (e) { return 'err:' + e.name; }
+      };
+      return {
+        hasNotification: typeof window.Notification === 'function',
+        notificationPermission: window.Notification ? Notification.permission : 'missing',
+        hasClipboard: !!(navigator.clipboard && navigator.clipboard.readText && navigator.clipboard.writeText),
+        hasWakeLock: !!(navigator.wakeLock && navigator.wakeLock.request),
+        hasShare: typeof navigator.share === 'function',
+        hasCanShare: typeof navigator.canShare === 'function',
+        hasVibrate: typeof navigator.vibrate === 'function',
+        hasBluetooth: !!navigator.bluetooth,
+        hasUsb: !!navigator.usb,
+        hasGetDisplayMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia),
+        hasPushManagerSubscribe: !!(window.PushManager && PushManager.prototype && PushManager.prototype.subscribe && !String(PushManager.prototype.subscribe).includes('fake')),
+        qNotifications: await q('notifications'),
+        qClipboardRead: await q('clipboard-read'),
+        qClipboardWrite: await q('clipboard-write'),
+        qCamera: await q('camera'),
+        qMicrophone: await q('microphone'),
+        qGeolocation: await q('geolocation'),
+        qMidi: await q('midi')
+      };
+    };
+  </script>
+</body>
+</html>

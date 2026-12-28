@@ -145,3 +145,18 @@
 - Fixed all of the above plus API 29+ `WIFI_MODE_FULL_LOW_LATENCY` in `DownloadService` (commit `5b4ef0f`).
 - Verified in CI: `EverBrowse tests` `unit` job (`testDebugUnitTest` + R8 `assembleRelease`) passed; `EverBrowse screenshots` run `52075551876` passed with all 80 light/dark screenshots saved under `apps/everbrowse/reports/ui/after/`. Measured cold startup: `v19=1672 ms`, `new=902 ms`.
 - Note: `EverBrowse tests` `device` run `52075551927` was still running in the emulator when `everbrowse-v20` was dispatched; verify on-device using `reports/phone_checklist.md`. Also noted from `tour.log`: `live_download` test downloads finish fast enough on localhost that the second duplicate check ran after completion.
+
+
+## 2026-12-28 16:47 UTC fix round 4 start
+- Resumed from `main` `7bf0c2c` (`everbrowse-v20`).
+- Local sandbox has no Java or Android SDK (`which java` empty); builds, unit tests, and emulator tests run in GitHub Actions (`wip-everbrowse`).
+- Pulled `host-frontend/index.html` verbatim as host placeholder.
+- Starting with P5 (Google sign-in crash + sanitized crash logger), then P1, P2, P3, P4, REL.
+
+## 2026-12-28 fix round 4 summary (everbrowse-v21)
+- **P5 (sign-in crash)**: Victor's exact phone crash was **not reproduced live** (no crash log or site provided). Fixed verified code faults: missing `onRenderProcessGone`, synchronous `webView.destroy()` in `onCloseWindow`/`openWorkspace`, unsafe `Intent.parseUri` (now clears `component`/`selector`, enforces `CATEGORY_BROWSABLE`, safe `http`/`https` fallback, self-loop guard, confirmation dialog), missing `onReceivedSslError` (`cancel()`) and `onReceivedHttpAuthRequest` dialog, and added sanitized `CrashLogger` with "Copy last crash report" in Settings.
+- **P1 (multi-file upload)**: `FileChooserParams.parseResult` ignored `intent.clipData` when selecting 2+ files; audio capture launched camera; missing `MODE_OPEN_FOLDER`, `EXTRA_MIME_TYPES`, and saved-state for `captureUri`. Fixed in `FileChooserHelper` + `MainActivity`.
+- **P2 (keyboard covering pages)**: Missing `windowSoftInputMode="adjustResize"`, bottom bar stayed visible with IME open, and secondary sheets double-padded nav + IME. Added `InsetsLayout` + non-consuming `decorView` `ViewCompat.setOnApplyWindowInsetsListener` feeding `liveImeBottomPx`/`liveNavBottomPx`. Verified in CI run `52353676456`: `afterDispatch=(4, 213, 48)`, `webBottom=427` vs `expected=427` (`diff=0`), `showBar=false`, restores on close.
+- **P3 (web capabilities)**: Published `docs/WEB_CAPABILITIES.md`. Implemented origin- & gesture-gated bridges for clipboard, Web Share, and Screen Wake Lock; added MIDI/DRM/clipboard-read permissions, `data:`/`blob:` downloads, fullscreen video, autoplay toggle, PiP, HTTP auth, confirmed external links, WebAuthn/PaymentRequest guards (`androidx.webkit` 1.14.0), and `Object.defineProperty(Permissions.prototype, 'query', ...)`. Guest mode persists nothing.
+- **P4 (notifications)**: Aligned `Notification.permission` with Android 13+ `POST_NOTIFICATIONS`, awaited OS dialog before resolving JS promise, made `ServiceWorkerRegistration.showNotification` reject when denied, and kept no fake `PushSubscription`.
+- **Verification**: CI run `52353676456` `unit` job (`testDebugUnitTest` incl. `RoundFourTest` + R8 `assembleRelease`) passed; `DeviceTest`, `BackTest`, and all 4 `Round4WebTest` feature assertions (P5, P1, P2, P3/P4) passed (P2's `singleTask` `ActivityScenario.close()` teardown was fixed afterward).
