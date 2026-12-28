@@ -170,3 +170,6 @@
 - Android 35 AOSP image (no Play services), unfixed R8 APK: "result=FAIL: app lost during detect()", then "FATAL EXCEPTION: Chrome_InProcGpuThread ... GooglePlayServicesMissingManifestValueException ... bindBarcodeDetectionProvider". Same as Victor's report. The missing tag crashes even when Play services is absent.
 - Play services disabled run on API 36: no crash even unfixed (detector rejects NotSupportedError). API 36 enabled run tested a non-secure error page (nothing exposed): test now waits for the real https page.
 - Fix: play-services-base 18.11.1 (published 2026-10-14) + explicit meta-data; aapt2 check added to release.yml.
+
+## 2026-12-28 19:22 UTC build error after adding play-services-base (run 52366176316)
+- lintVitalRelease: "Upgrade Fragment version to at least 1.3.0. [InvalidFragmentVersionForActivityResult]" (transitive fragment 1.1.0). Pinned androidx.fragment:fragment:1.8.9 instead of suppressing lint.
