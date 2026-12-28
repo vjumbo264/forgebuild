@@ -54,6 +54,9 @@ android {
     }
     buildTypes { release { if (rootProject.file("keystore/release.jks").exists()) signingConfig = signingConfigs.getByName("release") } }
 
+    if (project.findProperty("everbrowseAbiSplits") == "true") {
+        splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86", "x86_64"); isUniversalApk = true } }
+    }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
@@ -75,7 +78,7 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
-    implementation("androidx.webkit:webkit:1.12.0")
+    implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.compose.ui:ui:$composeTrain")
     implementation("androidx.compose.foundation:foundation:$composeTrain")
     implementation("androidx.compose.material3:material3:1.5.0-alpha28")

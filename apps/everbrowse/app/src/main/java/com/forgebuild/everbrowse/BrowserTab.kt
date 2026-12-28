@@ -68,6 +68,10 @@ class BrowserTab(
     var isDesktopMode by mutableStateOf(false)
     /** The page address, readable from WebView's background threads. */
     @Volatile var pageUrl: String = initialUrl
+    @Volatile var isDestroyed: Boolean = false
+    @Volatile var wakeLockCount: Int = 0
+    /** Non-null if attaching the tab's profile failed (never silently falls back to guest). */
+    @Volatile var profileAttachError: String? = null
     private var scaleHandler: ScriptHandler? = null
     private var scalePercent = 100
     /**
@@ -116,7 +120,10 @@ class BrowserTab(
     @SuppressLint("SetJavaScriptEnabled")
     val webView: LiveWebView = LiveWebView(context).apply {
         // Must come first: a WebView cannot change profile once it has been used.
-        WebProfiles.attach(this, profileId)
+        runCatching { WebProfiles.attach(this, profileId) }.onFailure { err ->
+            profileAttachError = err.message ?: "Could not attach profile"
+            com.forgebuild.everbrowse.core.CrashLogger.recordEvent("profile_attach_error", err.toString())
+        }
         // Solid opaque background: DO NOT set Color.TRANSPARENT as it breaks hardware-accelerated
         // Canvas/WebGL/Monaco editor rendering on Android.
         setBackgroundColor(Color.WHITE)
@@ -150,11 +157,48 @@ class BrowserTab(
 
         // Enable third-party and cross-origin cookies so web apps, auth dialogs,
         // and embedded frames work smoothly
-        val cookieManager = WebProfiles.cookies(profileId) ?: CookieManager.getInstance()
-        cookieManager.setAcceptCookie(true)
-        cookieManager.setAcceptThirdPartyCookies(this, true)
+        val cookieManager = if (profileId == null) CookieManager.getInstance() else WebProfiles.cookies(profileId)
+        cookieManager?.setAcceptCookie(true)
+        cookieManager?.setAcceptThirdPartyCookies(this, true)
+
+        // Enable WebAuthn/Passkeys and Payment Request API when the system WebView supports them.
+        runCatching {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+                WebSettingsCompat.setWebAuthenticationSupport(
+                    settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER
+                )
+            }
+        }
+        runCatching {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.PAYMENT_REQUEST)) {
+                WebSettingsCompat.setPaymentRequestEnabled(settings, true)
+            }
+        }
 
         addJavascriptInterface(bridge, "EverBrowseBlobBridge")
+    }
+
+    fun setAutoplay(enabled: Boolean) {
+        if (isDestroyed) return
+        runCatching { webView.settings.mediaPlaybackRequiresUserGesture = !enabled }
+    }
+
+    /** Detaches and destroys the underlying WebView at most once. */
+    fun destroySafely() {
+        if (isDestroyed) return
+        isDestroyed = true
+        wakeLockCount = 0
+        runCatching { scaleHandler?.remove() }
+        scaleHandler = null
+        com.forgebuild.everbrowse.app.PageFeatures.clearTab(this)
+        runCatching { (webView.parent as? android.view.ViewGroup)?.removeView(webView) }
+        runCatching { webView.stopLoading() }
+        runCatching { webView.removeJavascriptInterface("EverBrowseBlobBridge") }
+        runCatching { webView.removeJavascriptInterface("EverBrowseAds") }
+        runCatching { webView.removeJavascriptInterface("EverBrowseSite") }
+        runCatching { webView.webViewClient = WebViewClient() }
+        runCatching { webView.webChromeClient = null }
+        runCatching { webView.destroy() }
     }
 
     var restoredFromState = false
@@ -218,7 +262,7 @@ class BrowserTab(
 
     /** Back/forward history as text for the tab store. */
     fun packState(): String? {
-        if (isHomePage) return null
+        if (isDestroyed || isHomePage) return null
         val bundle = Bundle()
         webView.saveState(bundle) ?: return null
         val parcel = Parcel.obtain()
@@ -308,6 +352,7 @@ class BrowserTab(
     }
 
     fun load(url: String) {
+        if (isDestroyed) return
         val resolved = AddressResolver.resolve(url)
         if (resolved == AddressResolver.HOME_URL) {
             if (!isHomePage && currentUrl.isNotBlank() && currentUrl != AddressResolver.HOME_URL) {
@@ -332,7 +377,7 @@ class BrowserTab(
     }
 
     fun stopLoading() {
-        if (!isHomePage) {
+        if (!isDestroyed && !isHomePage) {
             webView.stopLoading()
             isLoading = false
             progress = 100
@@ -340,6 +385,7 @@ class BrowserTab(
     }
 
     fun reload(bypassCache: Boolean = true) {
+        if (isDestroyed) return
         if (isHomePage) {
             isLoading = false
             progress = 100
@@ -382,6 +428,7 @@ class BrowserTab(
      * should close it, and [Back.Home] when there is nothing earlier (the tab is on Home already).
      */
     fun goBack(): Back {
+        if (isDestroyed) return Back.Home
         if (isHomePage) {
             val prev = previousWebUrlBeforeHome
             if (!prev.isNullOrBlank() && prev != AddressResolver.HOME_URL) {
