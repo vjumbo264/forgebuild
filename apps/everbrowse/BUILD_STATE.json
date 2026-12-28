@@ -1181,7 +1181,7 @@
     "last_session_note": "Completed round 3 polish (ConnectionBar crisp start/head dividers without x=0 sliver, Downloads borderless search pill & non-clipped All/Active/Done/Failed chips, Settings group dividers, Profiles Guest avatar, API 29+ Wi-Fi lock). unit + R8 + 80 screenshots passed (commit 5b4ef0f). Saved after screenshots to reports/ui/after/, merged to main, and dispatched everbrowse-v20 release."
   },
   "fix_round_4": {
-    "status": "releasing",
+    "status": "completed",
     "started_at": "2026-12-28T16:47:59Z",
     "branch": "wip-everbrowse",
     "base_commit": "7bf0c2c",
@@ -1220,13 +1220,12 @@
       {
         "id": "REL",
         "title": "Build, verify, and publish universal + per-ABI release",
-        "status": "in_progress",
-        "notes": "Merging wip-everbrowse to main and dispatching release.yml for everbrowse-v21 (universal + arm64-v8a, armeabi-v7a, x86, x86_64 APKs, verified against everbrowse-v20 signing certificate)."
+        "status": "done",
+        "notes": "Published everbrowse-v21 via release.yml run 52355393078. Verified all 5 APKs (universal + arm64-v8a, armeabi-v7a, x86, x86_64) match everbrowse-v20 signing cert and uploaded checksums/manifest."
       }
     ],
     "next_steps": [
-      "Dispatch release.yml for everbrowse-v21",
-      "Verify all 5 APKs + checksums + signing cert on GitHub Release"
+      "Victor to verify on phone using checklist in final report"
     ],
     "decisions": [
       "Local sandbox has no Java/Android SDK; build, unit tests, and emulator tests run in GitHub Actions on wip-everbrowse.",
@@ -1234,11 +1233,12 @@
       "Used prebuilt host-frontend/index.html verbatim for the host front-end."
     ],
     "known_issues": [],
-    "last_session_note": "All round 4 unit tests, R8 build, DeviceTest, BackTest, and Round4WebTest P5/P1/P2/P3/P4 assertions passed (P2 verified exact webBottom=427/expected=427, diff=0px). Fixed singleTask ActivityScenario.close() teardown in p2. Merging to main and dispatching everbrowse-v21.",
+    "last_session_note": "Completed fix round 4 and released everbrowse-v21 (https://github.com/vjumbo264/forgebuild/releases/tag/everbrowse-v21).",
     "release_tag": "everbrowse-v21",
     "ci_runs": {
       "round4_unit_and_r8": "52353676456 (success)",
       "round4_device_tests": "52353676456 (P5, P1, P3/P4 passed; P2 assertions passed webBottom=427/expected=427 diff=0px for nav=48 & nav=126; singleTask ActivityScenario.close() teardown fixed in follow-up commit)"
-    }
+    },
+    "release_url": "https://github.com/vjumbo264/forgebuild/releases/tag/everbrowse-v21"
   }
 }
