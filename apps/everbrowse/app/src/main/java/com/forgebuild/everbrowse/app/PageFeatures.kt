@@ -274,8 +274,9 @@ object PageFeatures {
           }
 
           // ---------------- navigator.permissions.query sync ----------------
-          if (navigator.permissions && navigator.permissions.query) {
-            var origQuery = navigator.permissions.query.bind(navigator.permissions);
+          (function () {
+            var perms = navigator.permissions;
+            var origQuery = perms && perms.query ? perms.query.bind(perms) : null;
             var map = {
               'notifications': 'NOTIFICATIONS',
               'clipboard-read': 'CLIPBOARD_READ',
@@ -284,17 +285,35 @@ object PageFeatures {
               'geolocation': 'LOCATION',
               'midi': 'MIDI'
             };
-            navigator.permissions.query = function (d) {
+            function status(name, state) {
+              return {name: name, state: state, onchange: null, addEventListener: function(){}, removeEventListener: function(){}, dispatchEvent: function(){ return true; }};
+            }
+            function wrappedQuery(d) {
               if (d && map[d.name]) {
                 var s = permState(map[d.name]);
-                return Promise.resolve({name: d.name, state: s === 'default' ? 'prompt' : s, onchange: null});
+                return Promise.resolve(status(d.name, s === 'default' ? 'prompt' : s));
               }
               if (d && d.name === 'clipboard-write') {
-                return Promise.resolve({name: d.name, state: window.isSecureContext ? 'granted' : 'denied', onchange: null});
+                return Promise.resolve(status(d.name, window.isSecureContext ? 'granted' : 'denied'));
               }
-              return origQuery(d);
-            };
-          }
+              return origQuery ? origQuery(d) : Promise.reject(new TypeError('Permission not supported'));
+            }
+            try {
+              if (window.Permissions && Permissions.prototype) {
+                Object.defineProperty(Permissions.prototype, 'query', {value: wrappedQuery, configurable: true, writable: true});
+              }
+            } catch (e) {}
+            try {
+              if (perms) {
+                Object.defineProperty(perms, 'query', {value: wrappedQuery, configurable: true, writable: true});
+              }
+            } catch (e) {}
+            try {
+              if (!perms) {
+                Object.defineProperty(navigator, 'permissions', {value: {query: wrappedQuery}, configurable: true});
+              }
+            } catch (e) {}
+          })();
         })();"""
 
     /** Call once, before the WebView loads anything. */

@@ -112,22 +112,40 @@ jobs:
         run: |
           cd "$APP_PATH"
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --no-daemon --stacktrace --info \
+          EXTRA=""
+          if [ "$SLUG" = "everbrowse" ]; then EXTRA="-PeverbrowseAbiSplits=true"; fi
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace $EXTRA \
             -PforgebuildVersionCode="${{ steps.meta.outputs.code }}" \
             -PforgebuildVersionName="${{ steps.vername.outputs.name }}"
           echo "APK versionCode=${{ steps.meta.outputs.code }} versionName=${{ steps.vername.outputs.name }}"
 
-      # Part 5: Release Hardening - apksigner verify --verbose
+      # Part 5: Release Hardening - apksigner verify --verbose (all APKs)
       - name: Verify APK signing with apksigner
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          APK="$APP_PATH/app/build/outputs/apk/release/app-release.apk"
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort -V | tail -1)
           if [ -z "$APKSIGNER" ]; then
             echo "apksigner not found in $ANDROID_HOME/build-tools"
             exit 1
           fi
-          echo "Verifying APK signing: $APK with $APKSIGNER"
-          "$APKSIGNER" verify --verbose "$APK"
+          if [ "$SLUG" = "everbrowse" ]; then
+            for abi in universal arm64-v8a armeabi-v7a x86 x86_64; do
+              APK="$APP_PATH/app/build/outputs/apk/release/app-$abi-release.apk"
+              test -f "$APK" || { echo "Missing split APK: $APK"; exit 1; }
+              "$APKSIGNER" verify --verbose "$APK"
+            done
+            gh release download everbrowse-v20 -p 'app-everbrowse-v20.apk' -O /tmp/prev.apk
+            PREV=$("$APKSIGNER" verify --print-certs /tmp/prev.apk | sed -n 's/.*certificate SHA-256 digest: //p' | sort)
+            for abi in universal arm64-v8a armeabi-v7a x86 x86_64; do
+              CUR=$("$APKSIGNER" verify --print-certs "$APP_PATH/app/build/outputs/apk/release/app-$abi-release.apk" | sed -n 's/.*certificate SHA-256 digest: //p' | sort)
+              test -n "$CUR" && test "$CUR" = "$PREV" || { echo "Certificate mismatch on $abi!"; exit 1; }
+            done
+            echo "All EverBrowse universal & per-ABI APKs match everbrowse-v20 signing certificate!"
+          else
+            APK="$APP_PATH/app/build/outputs/apk/release/app-release.apk"
+            "$APKSIGNER" verify --verbose "$APK"
+          fi
           echo "apksigner verification PASSED successfully!"
 
       - name: Write app manifest (metadata)
@@ -144,8 +162,20 @@ jobs:
       - name: Rename APK & Compute checksum
         id: checksum
         run: |
-          APK_NAME="app-${{ steps.meta.outputs.tag }}.apk"
-          cp "$APP_PATH/app/build/outputs/apk/release/app-release.apk" "$APK_NAME"
+          TAG="${{ steps.meta.outputs.tag }}"
+          APK_NAME="app-${TAG}.apk"
+          mkdir -p release-assets
+          if [ "$SLUG" = "everbrowse" ]; then
+            cp "$APP_PATH/app/build/outputs/apk/release/app-universal-release.apk" "$APK_NAME"
+            cp "$APK_NAME" "release-assets/$APK_NAME"
+            for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+              cp "$APP_PATH/app/build/outputs/apk/release/app-$abi-release.apk" "release-assets/app-${TAG}-${abi}.apk"
+            done
+            (cd release-assets && sha256sum *.apk > SHA256SUMS.txt)
+          else
+            cp "$APP_PATH/app/build/outputs/apk/release/app-release.apk" "$APK_NAME"
+            cp "$APK_NAME" "release-assets/$APK_NAME"
+          fi
           SHA=$(sha256sum "$APK_NAME" | awk '{print $1}')
           SIZE=$(stat -c%s "$APK_NAME" || stat -f%z "$APK_NAME")
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
@@ -205,7 +235,7 @@ jobs:
             - `release.json`
             - `forgebuild-manifest.json`
           files: |
-            app-${{ steps.meta.outputs.tag }}.apk
+            release-assets/*
             forgebuild-manifest.json
             release.json
           generate_release_notes: false

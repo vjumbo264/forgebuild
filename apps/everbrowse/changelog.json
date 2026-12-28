@@ -1,5 +1,18 @@
 [
   {
+    "version": "21",
+    "items": [
+      "Fixed sign-in crashes from renderer kills, popup window closing, and unsafe external/intent redirects",
+      "Added local sanitized crash report logger with Copy last crash report in Settings",
+      "Fixed attaching multiple files (and added audio/video capture and folder selection)",
+      "Fixed keyboard covering the bottom of web pages by hiding the bottom bar while typing and matching IME insets",
+      "Added per-site permissions for clipboard read, MIDI, and protected media; guest tabs remember nothing",
+      "Added origin- and gesture-gated clipboard read/write, Web Share, Screen Wake Lock, fullscreen video, Picture-in-Picture, HTTP auth dialog, data: downloads, and autoplay toggle",
+      "Aligned website Notification permission with Android 13+ notification permission without faking Web Push",
+      "Added universal and per-ABI APK builds to releases"
+    ]
+  },
+  {
     "version": "20",
     "items": [
       "A fresh look for the whole app: one address bar, a bottom bar, and redesigned home, menus, profiles, settings, downloads and dialogs",

@@ -249,13 +249,14 @@ class Round4WebTest {
     }
 
     @Test fun p2KeyboardInsetsAlignContentBottomToKeyboardTop() {
-        val launchIntent = Intent(targetContext, MainActivity::class.java)
-            .setAction(Intent.ACTION_VIEW)
-            .setData(Uri.parse("http://127.0.0.1:$port/capabilities_test.html"))
-        ActivityScenario.launch<MainActivity>(launchIntent).use { scenario ->
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             var act: MainActivity? = null
             scenario.onActivity { act = it }
             val a = act!!
+            onMain {
+                val nav = Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:$port/capabilities_test.html"))
+                instrumentation.callActivityOnNewIntent(a, nav)
+            }
             Thread.sleep(900)
 
             val decor = onMain { a.window.decorView }
@@ -287,10 +288,15 @@ class Round4WebTest {
                         .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imePx))
                         .setVisible(WindowInsetsCompat.Type.ime(), true)
                         .build()
-                    // Dispatch from decorView so Compose's WindowInsetsHolder listener receives the exact fake IME inset.
+                    // Dispatch to decorView and AndroidComposeView so WindowInsets.ime updates immediately.
                     ViewCompat.dispatchApplyWindowInsets(decor, insets)
                     val compose = contentRoot.getChildAt(0)
-                    if (compose != null) ViewCompat.dispatchApplyWindowInsets(compose, insets)
+                    if (compose != null) {
+                        ViewCompat.dispatchApplyWindowInsets(compose, insets)
+                        if (compose is ViewGroup && compose.childCount > 0) {
+                            ViewCompat.dispatchApplyWindowInsets(compose.getChildAt(0), insets)
+                        }
+                    }
                 }
                 Thread.sleep(300)
                 val webBottom = onMain {
